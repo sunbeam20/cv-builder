@@ -198,6 +198,15 @@ chosen from `window.location.hostname`: `cv.example.com` boots the CV Builder, w
 - Add a tool by giving it a `slug` in `src/home/tools.ts` and creating the matching subdomain —
   e.g. the Hydration Tracker's `hydrate` slug maps to `hydrate.example.com`.
 
+### GitHub Pages (single origin, sub-path)
+
+`.github/workflows/deploy.yml` tests, builds and deploys every push to `master` to
+**https://sunbeam20.github.io/cv-builder/**. The workflow sets `BASE_PATH` (Vite's `base`) to the
+repo's Pages path. When `base` isn't `/`, `src/lib/deploy.ts` reports a sub-path deploy: tools open
+in-page through the hash router (as in development) and the cross-origin bridge stays off, since
+every tool already shares one origin and its `localStorage`. With a custom domain at the root,
+`BASE_PATH` becomes `/` and subdomain routing applies again.
+
 ### Cross-subdomain data (`public/bridge.html`)
 
 Each subdomain is a **separate origin**, so they cannot share `localStorage` directly. To let all
@@ -272,6 +281,7 @@ src/
 ├─ lib/                  # helpers, Zod schema, templates + fonts, applications, AI, sample data
 │  ├─ ats.ts             # ATS scoring engine (categories, checks, report formatting)
 │  ├─ host.ts            # Hostname → tool subdomain / root host parsing
+│  ├─ deploy.ts          # Sub-path deploy detection (GitHub Pages → in-page routing, no bridge)
 │  ├─ crossOrigin.ts     # Root-origin bridge client (mirror + last-write-wins)
 │  ├─ toast.ts           # Toast store + confirm/loading helpers
 │  └─ match.ts           # Job-description keyword extraction + résumé matching

@@ -1,3 +1,4 @@
+import { servedFromSubPath } from './deploy'
 import { parseHost } from './host'
 
 const MIRROR_PREFIX = 'tinker:mirror:'
@@ -41,7 +42,9 @@ export function createCrossOriginStorage(options: {
   bridgeEnabled?: boolean
 }): CrossOriginStorage {
   const { transport, mirror, timeoutMs = 2000 } = options
-  const bridge = options.bridgeEnabled ?? (typeof window !== 'undefined' && !isTestEnv)
+  // A sub-path deploy is one origin, so there is nothing to bridge.
+  const bridge =
+    options.bridgeEnabled ?? (typeof window !== 'undefined' && !isTestEnv && !servedFromSubPath())
 
   const listeners = new Set<(key: string) => void>()
   const pending = new Map<number, (record: RemoteRecord | null) => void>()
