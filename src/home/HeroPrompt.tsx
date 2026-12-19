@@ -6,10 +6,10 @@ import { openTool } from './navigation'
 /** Quick intents surfaced as one-tap chips below the prompt. */
 const EXAMPLES: { label: string; slug: string }[] = [
   { label: 'Build my CV', slug: 'cv' },
-  { label: 'Split a bill', slug: 'split' },
-  { label: 'Make a favicon', slug: 'favicon' },
+  { label: 'Decode a job ad', slug: 'job-decoder' },
+  { label: 'Practise an interview', slug: 'mock-interview' },
+  { label: 'Negotiate my salary', slug: 'negotiate' },
   { label: 'Write a cover letter', slug: 'cover-letter' },
-  { label: 'Track applications', slug: 'jobs' },
 ]
 
 /**
@@ -46,7 +46,7 @@ export function HeroPrompt() {
         <input
           type="search"
           aria-label="What do you want to do?"
-          placeholder="Describe a task — e.g. split a bill, make a logo…"
+          placeholder="Describe a task — e.g. score my CV, practise an interview…"
           value={query}
           onChange={(event) => {
             setQuery(event.target.value)
@@ -90,7 +90,7 @@ export function HeroPrompt() {
               })
             ) : (
               <p className="px-3 py-4 text-center text-xs text-slate-400 dark:text-slate-500">
-                No match — try “CV”, “invoice”, or “favicon”.
+                No match — try “CV”, “interview”, or “salary”.
               </p>
             )}
           </div>

@@ -24,9 +24,9 @@ describe('hubStore', () => {
 
   it('toggles favourites', () => {
     const { toggleFavourite } = useHubStore.getState()
-    toggleFavourite('favicon')
-    expect(useHubStore.getState().favourites).toEqual(['favicon'])
-    toggleFavourite('favicon')
+    toggleFavourite('kanban')
+    expect(useHubStore.getState().favourites).toEqual(['kanban'])
+    toggleFavourite('kanban')
     expect(useHubStore.getState().favourites).toEqual([])
   })
 })

@@ -185,6 +185,9 @@ const currentRootHost = (): string => parseHost(window.location.hostname).rootHo
 /** Whether the current page can link to real subdomains (i.e. not a local dev host). */
 export const rootIsDev = (): boolean => parseHost(window.location.hostname).isDev
 
+/** This browser's copy of a bridged key, read without contacting the bridge. */
+export const readMirrored = (key: string): string | null => localStorageLike().getItem(key)
+
 /**
  * The app-wide cross-origin storage adapter. Backs the Zustand persist layer:
  * mirror-first for instant boot, root-origin bridge for cross-subdomain sharing.

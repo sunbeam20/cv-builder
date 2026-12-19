@@ -25,8 +25,8 @@ describe('HeroPrompt', () => {
 
   it('opens a tool from an example chip', () => {
     render(<HeroPrompt />)
-    fireEvent.click(screen.getByRole('button', { name: 'Split a bill' }))
-    expect(window.location.hash).toBe('#/split-bill')
+    fireEvent.click(screen.getByRole('button', { name: 'Decode a job ad' }))
+    expect(window.location.hash).toBe('#/job-decoder')
   })
 
   it('shows a friendly empty state', () => {

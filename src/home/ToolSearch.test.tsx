@@ -17,10 +17,10 @@ describe('ToolSearch', () => {
   it('filters tools by the query', () => {
     render(<ToolSearch />)
     const input = screen.getByLabelText('Search tools')
-    fireEvent.change(input, { target: { value: 'password' } })
+    fireEvent.change(input, { target: { value: 'kanban' } })
     const options = screen.getAllByRole('option')
     expect(options).toHaveLength(1)
-    expect(options[0]).toHaveTextContent('Password Generator')
+    expect(options[0]).toHaveTextContent('Kanban Board')
   })
 
   it('shows a message when nothing matches', () => {
@@ -32,9 +32,9 @@ describe('ToolSearch', () => {
   it('opens a tool on click and clears the query', () => {
     render(<ToolSearch />)
     const input = screen.getByLabelText('Search tools') as HTMLInputElement
-    fireEvent.change(input, { target: { value: 'unit' } })
-    fireEvent.click(screen.getByRole('option', { name: /Unit Converter/ }))
-    expect(window.location.hash).toBe('#/convert')
+    fireEvent.change(input, { target: { value: 'negotiation' } })
+    fireEvent.click(screen.getByRole('option', { name: /Negotiation Simulator/ }))
+    expect(window.location.hash).toBe('#/negotiate')
     expect(input.value).toBe('')
   })
 

@@ -66,8 +66,8 @@ describe('searchTools', () => {
   })
 
   it('matches on tool name, case-insensitively', () => {
-    const ids = searchTools('password').map((t) => t.id)
-    expect(ids).toContain('password-generator')
+    const ids = searchTools('kanban').map((t) => t.id)
+    expect(ids).toContain('kanban-board')
   })
 
   it('matches on category label', () => {
@@ -87,12 +87,13 @@ describe('searchTools', () => {
 
   it('matches on plain-language intent aliases', () => {
     expect(searchTools('resume').map((t) => t.id)).toContain('cv-builder')
-    expect(searchTools('site icon').map((t) => t.id)).toContain('favicon-maker')
+    expect(searchTools('red flags').map((t) => t.id)).toContain('job-decoder')
+    expect(searchTools('rain sounds').map((t) => t.id)).toContain('soundscapes')
     expect(searchTools('split a bill').map((t) => t.id)).toContain('split-bill')
   })
 
   it('ranks name matches above feature matches', () => {
-    expect(searchTools('password')[0]?.id).toBe('password-generator')
+    expect(searchTools('kanban')[0]?.id).toBe('kanban-board')
     expect(searchTools('tracker')[0]?.id).toBe('job-tracker')
   })
 })

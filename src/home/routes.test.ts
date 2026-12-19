@@ -46,34 +46,40 @@ describe('resolveView', () => {
     if (view.kind === 'app') expect(view.tool.slug).toBe('jobs')
   })
 
-  it('maps the password path to its tool on the hub domain', () => {
-    const view = resolveView('#/password', 'example.com')
+  it('maps the mock-interview path to its tool on the hub domain', () => {
+    const view = resolveView('#/mock-interview', 'example.com')
     expect(view.kind).toBe('app')
-    if (view.kind === 'app') expect(view.tool.slug).toBe('password')
+    if (view.kind === 'app') expect(view.tool.slug).toBe('mock-interview')
   })
 
-  it('maps the convert path to its tool on the hub domain', () => {
-    const view = resolveView('#/convert', 'example.com')
+  it('maps the job-decoder path to its tool on the hub domain', () => {
+    const view = resolveView('#/job-decoder', 'example.com')
     expect(view.kind).toBe('app')
-    if (view.kind === 'app') expect(view.tool.slug).toBe('convert')
+    if (view.kind === 'app') expect(view.tool.slug).toBe('job-decoder')
   })
 
-  it('maps the text-diff path to its tool on the hub domain', () => {
-    const view = resolveView('#/text-diff', 'example.com')
+  it('maps the negotiate path to its tool on the hub domain', () => {
+    const view = resolveView('#/negotiate', 'example.com')
     expect(view.kind).toBe('app')
-    if (view.kind === 'app') expect(view.tool.slug).toBe('diff')
+    if (view.kind === 'app') expect(view.tool.slug).toBe('negotiate')
   })
 
-  it('maps the lorem path to its tool on the hub domain', () => {
-    const view = resolveView('#/lorem', 'example.com')
+  it('maps the daily path to its tool on the hub domain', () => {
+    const view = resolveView('#/daily', 'example.com')
     expect(view.kind).toBe('app')
-    if (view.kind === 'app') expect(view.tool.slug).toBe('lorem')
+    if (view.kind === 'app') expect(view.tool.slug).toBe('daily')
   })
 
-  it('maps the color-studio path to its tool on the hub domain', () => {
-    const view = resolveView('#/color-studio', 'example.com')
+  it('maps the timeline path to its tool on the hub domain', () => {
+    const view = resolveView('#/timeline', 'example.com')
     expect(view.kind).toBe('app')
-    if (view.kind === 'app') expect(view.tool.slug).toBe('colors')
+    if (view.kind === 'app') expect(view.tool.slug).toBe('timeline')
+  })
+
+  it('sends links to retired tools to the hub instead of a blank page', () => {
+    for (const hash of ['#/password', '#/logo-maker', '#/favicon', '#/qr-code']) {
+      expect(resolveView(hash, 'example.com')).toEqual({ kind: 'home' })
+    }
   })
 
   it('routes a shared portfolio payload to the viewer and keeps its case', () => {

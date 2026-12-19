@@ -14,7 +14,7 @@ describe('ToolMenu', () => {
     fireEvent.click(screen.getByRole('button', { name: /Tools/ }))
     expect(screen.getByRole('menu')).toBeInTheDocument()
     expect(screen.getByText('Career & job search')).toBeInTheDocument()
-    expect(screen.getByText('Utilities & privacy')).toBeInTheDocument()
+    expect(screen.getByText('Personal brand')).toBeInTheDocument()
   })
 
   it('opens a tool and closes the menu', () => {

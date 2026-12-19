@@ -1,12 +1,14 @@
 import { describe, expect, it, beforeEach } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { HomePage } from './HomePage'
 import { BRAND } from './config'
-import { LIVE_TOOLS } from './tools'
+import { useHubStore } from './hubStore'
 
 describe('HomePage', () => {
   beforeEach(() => {
     window.location.hash = '#/'
+    localStorage.clear()
+    useHubStore.setState({ recents: [], favourites: [], visited: [], journey: null })
   })
 
   it('renders the brand, hero, and tool cards', () => {
@@ -15,27 +17,6 @@ describe('HomePage', () => {
     expect(screen.getAllByText('CV Builder').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Live').length).toBeGreaterThan(0)
     expect(screen.getByLabelText(`${BRAND} home`)).toBeInTheDocument()
-  })
-
-  it('opens the tool shown in the hero preview', () => {
-    render(<HomePage />)
-    fireEvent.click(screen.getByRole('button', { name: 'Try CV Builder' }))
-    expect(window.location.hash).toBe('#/cv-builder')
-  })
-
-  it('steps through the hero preview with a counter instead of a dot per tool', () => {
-    render(<HomePage />)
-    const total = LIVE_TOOLS.length
-    expect(screen.getByText(`1 / ${total}`)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /^Show / })).not.toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Next tool' }))
-    expect(screen.getByText(`2 / ${total}`)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: `Try ${LIVE_TOOLS[1].name}` })).toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Previous tool' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Previous tool' }))
-    expect(screen.getByText(`${total} / ${total}`)).toBeInTheDocument()
   })
 
   it('launches the tool from its card', () => {
@@ -49,12 +30,92 @@ describe('HomePage', () => {
     expect(screen.getByText('Your data never leaves your browser')).toBeInTheDocument()
   })
 
-  it('renders the bento tiles with a working demo', () => {
+  describe('free CV check', () => {
+    it('scores the sample CV with its top fixes', async () => {
+      render(<HomePage />)
+      expect(screen.getByRole('heading', { name: 'How does your CV score?' })).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Try a sample CV' }))
+      expect(await screen.findByRole('img', { name: /^Score \d+ out of 100, grade/ }, { timeout: 5000 })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /See the full report/ })).toBeInTheDocument()
+    })
+
+    it('scores pasted text and opens the full report on it', async () => {
+      render(<HomePage />)
+      fireEvent.click(screen.getByRole('button', { name: 'Paste text instead' }))
+      const scoreIt = screen.getByRole('button', { name: 'Score it' })
+      expect(scoreIt).toBeDisabled()
+      localStorage.setItem('ats-scanner-draft-v1', JSON.stringify({ text: 'old', jobDescription: 'Kept JD' }))
+      fireEvent.change(screen.getByLabelText('Paste your CV text'), {
+        target: { value: 'Jane Doe\nExperience\n- Led a team of 5 and cut costs by 20%' },
+      })
+      fireEvent.click(scoreIt)
+      fireEvent.click(await screen.findByRole('button', { name: /See the full report/ }))
+      expect(window.location.hash).toBe('#/ats-scanner')
+      expect(JSON.parse(localStorage.getItem('ats-scanner-draft-v1')!)).toEqual({
+        text: 'Jane Doe\nExperience\n- Led a team of 5 and cut costs by 20%',
+        jobDescription: 'Kept JD',
+      })
+    })
+
+    it('explains a file it cannot read', async () => {
+      render(<HomePage />)
+      const image = new File(['x'], 'photo.png', { type: 'image/png' })
+      fireEvent.change(screen.getByLabelText('CV file to score'), { target: { files: [image] } })
+      expect(await screen.findByRole('alert')).toHaveTextContent("That file type isn't supported")
+    })
+  })
+
+  describe('What brings you here?', () => {
+    it('turns a goal into a plan that starts at step one', () => {
+      render(<HomePage />)
+      fireEvent.click(screen.getByRole('button', { name: 'Looking for a job' }))
+      expect(screen.getByRole('button', { name: 'Looking for a job' })).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getByText('Your plan · 0 of 4 done')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: /Start here/ }))
+      expect(window.location.hash).toBe('#/cv-builder')
+    })
+
+    it('ticks off tools already opened and moves "Start here" to the next one', () => {
+      useHubStore.setState({ journey: 'job-hunt', visited: ['cv', 'ats'] })
+      render(<HomePage />)
+      expect(screen.getByText('Your plan · 2 of 4 done')).toBeInTheDocument()
+      const steps = screen.getAllByRole('listitem').filter((item) => within(item).queryByText(/Job Ad Decoder/))
+      expect(within(steps[0]).getByRole('button', { name: /Start here/ })).toBeInTheDocument()
+    })
+
+    it('clears the plan', () => {
+      useHubStore.setState({ journey: 'offer' })
+      render(<HomePage />)
+      fireEvent.click(screen.getByRole('button', { name: /Clear plan/ }))
+      expect(useHubStore.getState().journey).toBeNull()
+      expect(screen.queryByText(/Your plan/)).not.toBeInTheDocument()
+    })
+  })
+
+  describe('Welcome back', () => {
+    it('stays hidden on a first visit', () => {
+      render(<HomePage />)
+      expect(screen.queryByText('Welcome back')).not.toBeInTheDocument()
+    })
+
+    it("shows a returning visitor's numbers and opens the tool behind each", async () => {
+      const applications = [{ status: 'applied' }, { status: 'interview' }]
+      localStorage.setItem('job-tracker-v1', JSON.stringify({ state: { applications }, version: 1 }))
+      render(<HomePage />)
+      expect(await screen.findByText('Welcome back')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: /applications · 1 interviewing/ }))
+      expect(window.location.hash).toBe('#/job-tracker')
+    })
+  })
+
+  it("shows today's Daily Bullet and the new tools in the bento", async () => {
     render(<HomePage />)
-    expect(screen.getByText('Try it now')).toBeInTheDocument()
+    expect(await screen.findByText(/^Daily Bullet (#\d+|Preview)$/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Play today's challenge/ }))
+    expect(window.location.hash).toBe('#/daily')
+
     expect(screen.getByText('By the numbers')).toBeInTheDocument()
-    expect(screen.getByText('On the roadmap')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
-    expect(screen.getByText('Copied')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Negotiation Simulator' }))
+    expect(window.location.hash).toBe('#/negotiate')
   })
 })

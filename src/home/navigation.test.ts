@@ -36,29 +36,29 @@ describe('navigation (dev host)', () => {
     expect(window.location.hash).toBe('#/job-tracker')
   })
 
-  it('opens the Password Generator by its registered route', () => {
-    openTool('password')
-    expect(window.location.hash).toBe('#/password')
+  it('opens the Mock Interview Booth by its registered route', () => {
+    openTool('mock-interview')
+    expect(window.location.hash).toBe('#/mock-interview')
   })
 
-  it('opens the Unit Converter by its registered route', () => {
-    openTool('convert')
-    expect(window.location.hash).toBe('#/convert')
+  it('opens the Job Ad Decoder by its registered route', () => {
+    openTool('job-decoder')
+    expect(window.location.hash).toBe('#/job-decoder')
   })
 
-  it('opens the Text Diff by its registered route', () => {
-    openTool('diff')
-    expect(window.location.hash).toBe('#/text-diff')
+  it('opens the Negotiation Simulator by its registered route', () => {
+    openTool('negotiate')
+    expect(window.location.hash).toBe('#/negotiate')
   })
 
-  it('opens the Lorem Ipsum Generator by its registered route', () => {
-    openTool('lorem')
-    expect(window.location.hash).toBe('#/lorem')
+  it('opens the Daily Bullet Challenge by its registered route', () => {
+    openTool('daily')
+    expect(window.location.hash).toBe('#/daily')
   })
 
-  it('opens the Color Studio by its registered route', () => {
-    openTool('colors')
-    expect(window.location.hash).toBe('#/color-studio')
+  it('opens the Focus Soundscapes by its registered route', () => {
+    openTool('sounds')
+    expect(window.location.hash).toBe('#/sounds')
   })
 
   it('falls back to the default app route for unknown slugs', () => {

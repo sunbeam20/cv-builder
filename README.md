@@ -1,18 +1,21 @@
 # CV Builder
 
 The CV Builder is one tool inside **Tinker Tools**, a growing hub of free, browser-first tools
-served from a single static site. The landing page (`#/`) groups every tool by **category**
-(Career, Design, Health & life, Productivity, Finance, Utilities) so it is easy to find what you
-need, and the topbar has a **tool search** (type-to-filter with keyboard navigation) plus a
+served from a single static site. The landing page (`#/`) opens with a **free CV check** (drop a PDF, Word or text CV and get an
+ATS-style score and the top fixes in seconds), a **"What brings you here?"** picker that turns the
+catalogue into a short guided plan (with a bar inside each tool pointing to the next step), a
+**Welcome back** panel built from the visitor's own saved work, and today's **Daily Bullet**. It then
+groups every tool by **category** (Career, Personal brand, Health & life, Productivity, Finance) so it
+is easy to find what you need, and the topbar has a **tool search** (type-to-filter with keyboard navigation) plus a
 **Tools dropdown** that lists every tool by category. Live tools are reachable via a zero-dependency hash router: the CV Builder at `#/cv-builder`,
 the ATS Scanner at `#/ats-scanner`, the Banner Maker at `#/banner-maker`, the Portfolio Page at
 `#/portfolio`, the Hydration Tracker at `#/hydrate`, the Job Tracker at `#/job-tracker`, and every other
 live tool under its own `#/…` route (see the list below). Add a
-future tool by dropping an entry into `src/home/tools.ts` (with a unique `slug`) — routing, the
-categorized hub cards, and the hero preview carousel are all derived from that registry
-automatically, so every tool (including new ones) gets **equal billing** on the landing page. Tools
-that are registered but not yet built show as "Coming soon" in their category. Give a tool a bespoke
-hero preview by adding a case in `ToolPreview`; otherwise it falls back to a generic on-brand slide.
+future tool by dropping an entry into `src/home/tools.ts` (with a unique `slug`) — routing, search
+and the categorized hub cards are all derived from that registry automatically. Add it to a guided
+path in `src/home/journeys.ts`, and list any storage key it saves under in `src/lib/backup.ts` (a test
+fails if you forget). Tools that are registered but not yet built show as "Coming soon" in their
+category, and links to retired tools land on the hub.
 
 ## Tools
 
@@ -40,17 +43,6 @@ hero preview by adding a case in `ToolPreview`; otherwise it falls back to a gen
   editable text and badge, and 2× PNG export. Runs entirely in the browser.
 - **Hydration Tracker** (`#/hydrate`) — log water and drinks with quick presets, a daily goal,
   streaks, freezes, achievements, and insights. Runs entirely in the browser (`localStorage`).
-- **Password Generator** (`#/password`) — build strong passwords (length, character sets, ambiguous
-  character filter) or diceware passphrases, with a live entropy-based strength meter. Uses the
-  Web Crypto RNG; nothing is stored or sent.
-- **Unit Converter** (`#/convert`) — convert length, mass, volume, area, speed, temperature, digital
-  storage, and time instantly and offline.
-- **Text Diff** (`#/text-diff`) — compare two blocks of text with a line- or word-level diff, optional
-  ignore-case / ignore-whitespace, change counts, and line numbers. Runs entirely in the browser.
-- **Lorem Ipsum Generator** (`#/lorem`) — generate placeholder text by words, sentences, or
-  paragraphs, in classic Latin or modern English, with an optional “Lorem ipsum…” opener and one-click copy.
-- **Color Studio** (`#/color-studio`) — build a Tailwind-style colour ramp from any base colour, check
-  WCAG contrast ratios, and copy the result as CSS variables or a Tailwind palette. Runs in the browser.
 - **Cover Letter Builder** (`#/cover-letter`) — manage multiple letters with reusable tone presets, a sample
   body, and AI-assisted rewrites of the opening and body. Font, accent colour, and margin controls drive a
   live preview, with real PDF export plus copy, download, and print.
@@ -65,14 +57,9 @@ hero preview by adding a case in `ToolPreview`; otherwise it falls back to a gen
 - **Offer Comparison** (`/offer-compare`) — compare offers on base, bonus, equity (with vesting and cliff),
   and benefits, with after-tax and cost-of-living-adjusted totals, a four-year projection chart, and your
   best offer highlighted.
-- **Logo & Icon Maker** (`/logo-maker`) — monogram, icon, and wordmark logos with twelve built-in icons,
-  shapes, palettes, fonts, stacked/inline layouts, and optional gradients, exported as SVG or PNG.
-  Everything is generated as inline SVG.
 - **Email Signature Builder** (`/email-signature`) — build a signature in classic, compact, or banner
   layouts with accent colour, social links, and an optional photo, then copy rich HTML or plain text or
   download a vCard.
-- **Favicon Generator** (`/favicon`) — start from a letter or your own image, in square, rounded, or circular
-  shapes, previewed at 16–512px, with SVG/PNG/ICO export, a packaged ZIP, link tags, and a web app manifest.
 - **SEO & Social Preview** (`/seo-preview`) — length checks and live Google, X/Twitter, and Facebook/Open
   Graph previews, including your uploaded share image and favicon, with copy-ready meta tags.
 - **Expense Splitter** (`/split-bill`) — add people and shared expenses and split each one evenly, by
@@ -82,10 +69,25 @@ hero preview by adding a case in `ToolPreview`; otherwise it falls back to a gen
 - **Habit Tracker** (`/habits`), **Sleep Tracker** (`/sleep`), **Mood & Gratitude Journal** (`/mood`),
   **Workout Logger** (`/workout`), and **Medicine Reminder** (`/medicine`) — the *Health & life* suite, each
   with its own local store, streaks/averages, and progress views.
-- **Focus Timer** (`/focus`), **Kanban Board** (`/kanban`), **Markdown Notes** (`/notes`), **JSON & CSV
-  Studio** (`/json-csv`), and **Date & Time Tools** (`/date-time`) — the *Productivity* suite, including a
-  Pomodoro timer with an SVG ring, a drag-and-drop board, a hand-written safe Markdown renderer, JSON/CSV
-  conversion, and date/time-zone maths.
+- **Focus Timer** (`/focus`), **Kanban Board** (`/kanban`), and **Markdown Notes** (`/notes`) — the
+  *Productivity* suite, including a Pomodoro timer with an SVG ring, a drag-and-drop board, and a
+  hand-written safe Markdown renderer.
+- **Mock Interview Booth** (`/mock-interview`) — answer interview questions out loud with a timer and
+  recording; get a score for pace, filler words and STAR structure, with a live transcript in Chrome and Edge.
+- **Job Ad Decoder** (`/job-decoder`) — paste a job ad to flag red and green flags, pull out salary,
+  seniority and must-haves vs nice-to-haves, and see how your CV covers its key skills.
+- **Negotiation Simulator** (`/negotiate`) — a replayable, scripted salary negotiation against three
+  recruiter styles, ending with what you gained, what you left on the table, and the tactics you used.
+- **Daily Bullet Challenge** (`/daily`) — one weak CV bullet a day, the same for everyone: rewrite it,
+  get scored, keep a streak and share the result.
+- **Career Timeline** (`/timeline`) — turn your CV's history into a shareable timeline poster in
+  LinkedIn sizes, exported as PNG or SVG.
+- **Focus Soundscapes** (`/sounds`) — rain, wind, ocean, fire and noise synthesised in the browser,
+  with presets, saved mixes and a sleep timer. Keeps playing while you use other tools.
+
+Retired: the Password Generator, Unit Converter, Text Diff, Lorem Ipsum Generator, Color Studio, Logo &
+Icon Maker, Favicon Generator, JSON & CSV Studio and Date & Time Tools, plus the "Coming soon" design and
+PDF placeholders. Their old links open the hub.
 
 ## Features
 
@@ -262,24 +264,18 @@ src/
 ├─ portfolio/            # Portfolio Page tool (PortfolioApp.tsx, PortfolioViewer.tsx, model.ts, share.ts + tests)
 ├─ hydration/            # Hydration Tracker tool (HydrationApp.tsx, model.ts + tests)
 ├─ jobs/                 # Job Tracker tool (JobTrackerApp.tsx, model.ts, store.ts, StatsPanel, ApplicationCard, BoardView, ApplicationFormModal + tests)
-├─ password/             # Password Generator tool (PasswordApp.tsx, generate.ts + tests)
-├─ convert/              # Unit Converter tool (ConvertApp.tsx, convert.ts + tests)
-├─ diff/                 # Text Diff tool (DiffApp.tsx, diff.ts + tests)
-├─ lorem/                # Lorem Ipsum Generator tool (LoremApp.tsx, lorem.ts + tests)
-├─ color/                # Color Studio tool (ColorApp.tsx, color.ts + tests)
 ├─ cover/                # Cover Letter Builder tool (CoverLetterApp.tsx, CoverLetterPdf.tsx, model.ts, store.ts + tests)
 ├─ interview/            # Interview Prep tool (InterviewApp.tsx, model.ts, store.ts + tests)
 ├─ linkedin/             # LinkedIn Optimizer tool (LinkedinOptimizerApp.tsx, model.ts + tests)
 ├─ cvjob/                # CV ↔ Job Matcher tool (CvJobMatcherApp.tsx, model.ts, store.ts + tests)
 ├─ offer/                # Offer Comparison tool (OfferCompareApp.tsx, model.ts, store.ts + tests)
-├─ logo/                 # Logo & Icon Maker tool (LogoApp.tsx, model.ts, store.ts + tests)
 ├─ signature/            # Email Signature Builder tool (SignatureApp.tsx, model.ts + tests)
-├─ favicon/              # Favicon Generator tool (FaviconApp.tsx, model.ts, store.ts, ico.ts, zip.ts + tests)
 ├─ seo/                  # SEO & Social Preview tool (SeoPreviewApp.tsx, model.ts + tests)
 ├─ split/                # Expense Splitter tool (SplitApp.tsx, model.ts, store.ts + tests)
 ├─ invoice/              # Invoice Generator tool (InvoiceApp.tsx, InvoicePdf.tsx, model.ts, store.ts + tests)
 ├─ habits/ sleep/ mood/ workout/ medicine/   # Health & life tools (App + model + store + tests)
-├─ focus/ kanban/ notes/ json/ datetime/     # Productivity tools (App + model + store + tests)
+├─ focus/ kanban/ notes/ sounds/             # Productivity tools (App + model + store + tests)
+├─ mockinterview/ jobdecoder/ negotiate/ daily/ timeline/   # Newer career tools (App + model + store + tests)
 ├─ components/
 │  ├─ editor/            # One form per CV section, CompletenessCard, EditorPanel
 │  ├─ ui/                # Field, inputs, cards, AiButton, TemplatePicker, DesignPanel, modals, Toaster
