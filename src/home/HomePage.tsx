@@ -23,6 +23,7 @@ import { LIVE_TOOLS, TOOLS, TOOL_BY_SLUG, toolsByCategory } from './tools'
 import type { ToolDefinition } from './tools'
 import { HeroPrompt } from './HeroPrompt'
 import { CategorySidebar } from './CategorySidebar'
+import { DataBackup } from './DataBackup'
 import { ThemeToggle } from './ThemeToggle'
 import { useHubStore } from './hubStore'
 import { ResumePage } from '../preview/ResumePreview'
@@ -394,6 +395,7 @@ function PrivacyBanner() {
           Every tool runs entirely on your device. No accounts, no uploads, no tracking — your work
           stays in local storage until you export or clear it.
         </p>
+        <DataBackup />
       </div>
     </div>
   )
