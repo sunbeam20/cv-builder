@@ -37,7 +37,7 @@ export function SignatureApp() {
     <div className="min-h-screen bg-slate-50 dark:bg-slate-800">
       <ToolHeader icon={Mail} title="Email Signature" subtitle="Build a table-based HTML signature that works in any mail client." />
 
-      <main className="mx-auto grid max-w-4xl gap-4 px-4 py-6 md:grid-cols-2">
+      <main className="mx-auto grid max-w-4xl grid-cols-1 gap-4 px-4 py-6 md:grid-cols-2">
         <section className="flex flex-col gap-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 shadow-sm">
           {(
             [

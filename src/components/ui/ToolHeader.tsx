@@ -18,7 +18,7 @@ interface ToolHeaderProps {
 export function ToolHeader({ icon: Icon, title, subtitle, actions }: ToolHeaderProps) {
   return (
     <header className="sticky top-0 z-20 border-b border-slate-200 dark:border-slate-700 bg-white/90 dark:bg-slate-900/90 backdrop-blur">
-      <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-2.5">
+      <div className="mx-auto flex max-w-5xl items-center gap-2 px-4 py-2.5 sm:gap-3">
         <button
           type="button"
           aria-label={`Go to ${BRAND} home`}

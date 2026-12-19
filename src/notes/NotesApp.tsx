@@ -66,7 +66,7 @@ export function NotesApp() {
     <div className="min-h-screen bg-slate-50 dark:bg-slate-800">
       <ToolHeader icon={NotebookPen} title="Markdown Notes" subtitle="Write in Markdown with a live preview and export." />
 
-      <main className="mx-auto grid max-w-5xl gap-4 px-4 py-6 md:grid-cols-[16rem_1fr]">
+      <main className="mx-auto grid max-w-5xl grid-cols-1 gap-4 px-4 py-6 md:grid-cols-[16rem_1fr]">
         <aside className="flex flex-col gap-2">
           <div className="flex items-center gap-2">
             <div className="relative flex-1">

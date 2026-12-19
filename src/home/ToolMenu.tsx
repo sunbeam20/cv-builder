@@ -36,11 +36,13 @@ export function ToolMenu() {
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-label="Tools"
         onClick={() => setOpen((value) => !value)}
-        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 transition hover:bg-slate-50 dark:hover:bg-slate-800"
+        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 transition hover:bg-slate-50 dark:hover:bg-slate-800 sm:px-3"
       >
         <LayoutGrid size={14} />
-        Tools
+        {/* Icon-only on phones so tool headers with two actions still fit. */}
+        <span className="hidden sm:inline">Tools</span>
         <ChevronDown size={13} className={`transition ${open ? 'rotate-180' : ''}`} />
       </button>
 

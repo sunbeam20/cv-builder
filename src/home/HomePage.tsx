@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import {
   ArrowRight,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   Download,
   Heart,
@@ -230,6 +232,9 @@ function ToolPreview({ tool }: { tool: ToolDefinition }) {
   return <GenericPreview tool={tool} />
 }
 
+const STEP_BUTTON =
+  'inline-flex h-7 w-7 items-center justify-center rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 transition hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200'
+
 function HeroVisual() {
   const tools = LIVE_TOOLS
   const [active, setActive] = useState(0)
@@ -265,20 +270,30 @@ function HeroVisual() {
       </div>
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2" aria-hidden={tools.length < 2}>
-          {tools.map((tool, index) => (
+        {/* A counter, not a dot per tool: 30+ dots ran wider than the card and the phone screen. */}
+        {tools.length > 1 ? (
+          <div className="flex items-center gap-1">
             <button
-              key={tool.id}
               type="button"
-              aria-label={`Show ${tool.name}`}
-              aria-current={index === active}
-              onClick={() => setActive(index)}
-              className={`h-2 rounded-full transition-all ${
-                index === active ? 'w-6 bg-indigo-500' : 'w-2 bg-slate-300 dark:bg-slate-600 hover:bg-slate-400'
-              }`}
-            />
-          ))}
-        </div>
+              aria-label="Previous tool"
+              onClick={() => setActive((i) => (i - 1 + tools.length) % tools.length)}
+              className={STEP_BUTTON}
+            >
+              <ChevronLeft size={15} />
+            </button>
+            <span className="min-w-[3.25rem] text-center text-xs font-medium tabular-nums text-slate-500 dark:text-slate-400">
+              {active + 1} / {tools.length}
+            </span>
+            <button
+              type="button"
+              aria-label="Next tool"
+              onClick={() => setActive((i) => (i + 1) % tools.length)}
+              className={STEP_BUTTON}
+            >
+              <ChevronRight size={15} />
+            </button>
+          </div>
+        ) : null}
         {current ? (
           <button
             type="button"
@@ -684,7 +699,8 @@ export function HomePage() {
       <div className="lg:pl-60">
         <Navbar />
 
-      <section className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 lg:grid-cols-2 lg:py-20">
+      {/* grid-cols-1 caps the phone column at the screen width (an implicit column grows to fit the carousel). */}
+      <section className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-10 px-4 py-14 lg:grid-cols-2 lg:py-20">
         <div>
           <p className="inline-flex items-center gap-1.5 rounded-full border border-indigo-100 dark:border-indigo-900 bg-indigo-50 dark:bg-indigo-950 px-3 py-1 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">
             <Zap size={12} />

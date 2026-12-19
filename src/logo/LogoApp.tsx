@@ -46,7 +46,7 @@ export function LogoApp() {
     <div className="min-h-screen bg-slate-50 dark:bg-slate-800">
       <ToolHeader icon={Palette} title="Logo Maker" subtitle="Design a simple monogram logo and export it as SVG or PNG." />
 
-      <main className="mx-auto grid max-w-4xl gap-4 px-4 py-6 md:grid-cols-2">
+      <main className="mx-auto grid max-w-4xl grid-cols-1 gap-4 px-4 py-6 md:grid-cols-2">
         <section className="flex flex-col gap-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 shadow-sm">
           <label className="flex flex-col gap-1 text-xs font-medium text-slate-600 dark:text-slate-300">
             Brand name

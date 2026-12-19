@@ -59,7 +59,7 @@ export function CoverLetterApp() {
     <div className="min-h-screen bg-slate-50 dark:bg-slate-800">
       <ToolHeader icon={Mail} title="Cover Letter Builder" subtitle="Write a tailored cover letter with reusable snippets." />
 
-      <main className="mx-auto grid max-w-5xl gap-4 px-4 py-6 md:grid-cols-[15rem_1fr]">
+      <main className="mx-auto grid max-w-5xl grid-cols-1 gap-4 px-4 py-6 md:grid-cols-[15rem_1fr]">
         <aside className="flex flex-col gap-2">
           <button
             type="button"
@@ -231,11 +231,12 @@ export function CoverLetterApp() {
               </div>
 
               <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-sm">
-                <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 px-4 py-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 px-4 py-2">
                   <span className="text-xs font-medium text-slate-400 dark:text-slate-500">
                     Preview · {letterWordCount(active)} words
                   </span>
-                  <div className="flex items-center gap-2">
+                  {/* Wraps on phones: the four export buttons are wider than a 375px screen. */}
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={copy}

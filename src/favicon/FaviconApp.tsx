@@ -140,7 +140,7 @@ export function FaviconApp() {
     <div className="min-h-screen bg-slate-50 dark:bg-slate-800">
       <ToolHeader icon={ImagePlus} title="Favicon Generator" subtitle="Create a crisp favicon and download the full bundle." />
 
-      <main className="mx-auto grid max-w-4xl gap-4 px-4 py-6 md:grid-cols-2">
+      <main className="mx-auto grid max-w-4xl grid-cols-1 gap-4 px-4 py-6 md:grid-cols-2">
         <section className="flex flex-col gap-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 shadow-sm">
           <div className="flex gap-1 rounded-lg bg-slate-100 dark:bg-slate-800 p-1">
             {modes.map((item) => (

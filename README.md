@@ -207,6 +207,14 @@ in-page through the hash router (as in development) and the cross-origin bridge 
 every tool already shares one origin and its `localStorage`. With a custom domain at the root,
 `BASE_PATH` becomes `/` and subdomain routing applies again.
 
+Link previews (Open Graph and Twitter tags in `index.html`, image `public/og-image.jpg`) use
+`%SITE_URL%`, which the build fills from `SITE_URL`. The workflow sets it to the Pages URL;
+other builds default to the live site.
+
+If a tool's code can't be downloaded (for example, a page opened before the latest deploy asks for
+files that no longer exist), `src/lib/chunkRecovery.ts` reloads once to pick up the current files.
+If that doesn't help, `ViewErrorBoundary` shows a "Couldn't load" message instead of a blank page.
+
 ### Cross-subdomain data (`public/bridge.html`)
 
 Each subdomain is a **separate origin**, so they cannot share `localStorage` directly. To let all

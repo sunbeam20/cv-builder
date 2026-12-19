@@ -309,7 +309,7 @@ export function PortfolioApp() {
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-800">
       <header className="sticky top-0 z-20 border-b border-slate-200 dark:border-slate-700 bg-white/90 dark:bg-slate-900/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5">
+        <div className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-2.5 sm:gap-3">
           <button
             type="button"
             aria-label={`Go to ${BRAND} home`}

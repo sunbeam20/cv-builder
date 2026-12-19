@@ -6,6 +6,8 @@ import { TOOL_VIEWS } from './toolViews'
 import { RelatedTools } from './RelatedTools'
 import type { View } from './routes'
 import { Toaster } from '../components/ui/Toaster'
+import { ViewErrorBoundary } from './ViewErrorBoundary'
+import { BRAND } from './config'
 
 const PortfolioViewer = lazy(() => import('../portfolio/PortfolioViewer'))
 
@@ -44,6 +46,12 @@ function ActiveView({ view }: { view: View }) {
   )
 }
 
+/** One identity per view, so its error boundary resets on navigation. */
+const viewKey = (view: View): string => (view.kind === 'app' ? view.tool.id : view.kind)
+
+const viewName = (view: View): string =>
+  view.kind === 'app' ? view.tool.name : view.kind === 'portfolio' ? 'the portfolio' : BRAND
+
 export function Root() {
   const view = useView()
 
@@ -53,7 +61,9 @@ export function Root() {
 
   return (
     <>
-      <ActiveView view={view} />
+      <ViewErrorBoundary key={viewKey(view)} name={viewName(view)}>
+        <ActiveView view={view} />
+      </ViewErrorBoundary>
       <Toaster />
     </>
   )

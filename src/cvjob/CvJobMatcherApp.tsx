@@ -57,7 +57,7 @@ export function CvJobMatcherApp() {
     <div className="min-h-screen bg-slate-50 dark:bg-slate-800">
       <ToolHeader icon={Target} title="CV ↔ Job Matcher" subtitle="Score your CV against a job description and spot keyword gaps." />
 
-      <main className="mx-auto grid max-w-5xl gap-4 px-4 py-6 lg:grid-cols-2">
+      <main className="mx-auto grid max-w-5xl grid-cols-1 gap-4 px-4 py-6 lg:grid-cols-2">
         <section className="flex flex-col gap-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 shadow-sm">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-400 dark:text-slate-500">Job description</span>
