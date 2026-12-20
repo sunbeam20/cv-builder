@@ -14,6 +14,7 @@ import {
   relativeTime,
   sortApplications,
   toIcs,
+  withAppliedDate,
 } from './model'
 import { emptyApplication } from '../lib/applications'
 import type { Application } from '../types'
@@ -148,15 +149,84 @@ describe('computeStats', () => {
     expect(stats.archived).toBe(1)
     expect(stats.thisWeek).toBe(1)
   })
+
+  it('does not count wishlist saves or archived applications as sent', () => {
+    const saved = Array.from({ length: 10 }, () => app({ status: 'wishlist', date: '2024-01-10' }))
+    const archived = app({ status: 'applied', date: '2024-01-10', archived: true })
+    const stats = computeStats([...saved, archived], now)
+    expect(stats.thisWeek).toBe(0)
+    expect(stats.thisMonth).toBe(0)
+  })
+
+  it('counts a job saved long ago from when it left the wishlist', () => {
+    const moved = app({
+      status: 'applied',
+      createdAt: new Date(2023, 11, 1).toISOString(),
+      history: [
+        { id: 'h1', status: 'wishlist', at: new Date(2023, 11, 1).toISOString() },
+        { id: 'h2', status: 'applied', at: new Date(2024, 0, 10, 9).toISOString() },
+      ],
+    })
+    const stats = computeStats([moved], now)
+    expect(stats.thisWeek).toBe(1)
+    expect(stats.thisMonth).toBe(1)
+  })
+
+  it('uses a 7-day week and a 30-day month counting today', () => {
+    const stats = computeStats(
+      [
+        app({ status: 'applied', date: '2024-01-04' }),
+        app({ status: 'applied', date: '2024-01-03' }),
+        app({ status: 'applied', date: '2023-12-12' }),
+        app({ status: 'applied', date: '2023-12-11' }),
+      ],
+      now,
+    )
+    expect(stats.thisWeek).toBe(1)
+    expect(stats.thisMonth).toBe(3)
+  })
+})
+
+describe('withAppliedDate', () => {
+  it('stamps today when leaving the wishlist without a date', () => {
+    expect(withAppliedDate(app({ status: 'applied' }), 'wishlist', '2024-01-10').date).toBe('2024-01-10')
+    expect(withAppliedDate(app({ status: 'interview' }), null, '2024-01-10').date).toBe('2024-01-10')
+  })
+
+  it('keeps an existing date and leaves other moves alone', () => {
+    expect(withAppliedDate(app({ status: 'applied', date: '2023-05-01' }), 'wishlist', '2024-01-10').date).toBe(
+      '2023-05-01',
+    )
+    expect(withAppliedDate(app({ status: 'interview' }), 'applied', '2024-01-10').date).toBe('')
+    expect(withAppliedDate(app({ status: 'wishlist' }), null, '2024-01-10').date).toBe('')
+  })
 })
 
 describe('activityByWeek', () => {
   it('buckets applications into the last N weeks', () => {
     const now = new Date(2024, 0, 10)
-    const buckets = activityByWeek([app({ date: '2024-01-10' }), app({ date: '2024-01-01' })], 4, now)
+    const buckets = activityByWeek(
+      [app({ status: 'applied', date: '2024-01-10' }), app({ status: 'interview', date: '2024-01-01' })],
+      4,
+      now,
+    )
     expect(buckets).toHaveLength(4)
     expect(buckets[3]).toBe(1)
     expect(buckets.reduce((sum, n) => sum + n, 0)).toBe(2)
+  })
+
+  it('leaves out wishlist and archived applications', () => {
+    const now = new Date(2024, 0, 10)
+    const buckets = activityByWeek(
+      [
+        app({ status: 'wishlist', date: '2024-01-10' }),
+        app({ status: 'applied', date: '2024-01-10', archived: true }),
+        app({ status: 'applied', date: '2024-01-10' }),
+      ],
+      4,
+      now,
+    )
+    expect(buckets).toEqual([0, 0, 0, 1])
   })
 })
 

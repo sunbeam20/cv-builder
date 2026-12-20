@@ -1,28 +1,74 @@
 import { useMemo, useState } from 'react'
-import { BadgeCheck, Check, Copy, X } from 'lucide-react'
+import { BadgeCheck, Check, Copy, FileText, X } from 'lucide-react'
 import { ToolHeader } from '../components/ui/ToolHeader'
 import { AiButton } from '../components/ui/AiButton'
-import { toast } from '../lib/toast'
-import { ABOUT_MIN, analyseProfile, emptyProfile, headlineLeft, type LinkedinProfile } from './model'
+import { toast, useToastStore } from '../lib/toast'
+import { useResumeStore } from '../store/resumeStore'
+import { useLinkedinStore } from './store'
+import {
+  ABOUT_MIN,
+  analyseProfile,
+  headlineLeft,
+  mergeCvIntoProfile,
+  profileFromResume,
+} from './model'
 
 const inputClass =
   'w-full rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-2 text-sm text-slate-700 dark:text-slate-200 outline-none focus:border-indigo-500'
 
 export function LinkedinOptimizerApp() {
-  const [profile, setProfile] = useState<LinkedinProfile>(emptyProfile)
+  const profile = useLinkedinStore((s) => s.profile)
+  const patchProfile = useLinkedinStore((s) => s.patchProfile)
   const [review, setReview] = useState('')
 
   const report = useMemo(() => analyseProfile(profile), [profile])
   const remaining = headlineLeft(profile.headline)
   const reviewText = `Headline: ${profile.headline}\n\nAbout: ${profile.about}\n\nSkills: ${profile.skills}`
 
-  const patch = (updater: Partial<LinkedinProfile>) => setProfile((prev) => ({ ...prev, ...updater }))
+  const patch = patchProfile
+
+  const startFromCv = () => {
+    const fromCv = profileFromResume(useResumeStore.getState().resume)
+    if (!fromCv.headline && !fromCv.about && !fromCv.skills) {
+      toast.error('Nothing to bring over yet', {
+        description: 'Add a headline, summary or skills in the CV Builder first.',
+      })
+      return
+    }
+    const { overwrites } = mergeCvIntoProfile(profile, fromCv)
+    const apply = () => {
+      // Merge into the profile as it is now: typing may continue while the confirm is open.
+      patchProfile(mergeCvIntoProfile(useLinkedinStore.getState().profile, fromCv).profile)
+      toast.success('Filled in from your CV', { key: 'linkedin-from-cv' })
+    }
+    if (overwrites.length === 0) {
+      apply()
+      return
+    }
+    const names = { headline: 'headline', about: 'About section', skills: 'skills' }
+    toast.confirm({
+      message: 'Replace your text with your CV?',
+      description: `This replaces your ${overwrites.map((field) => names[field]).join(', ')}.`,
+      confirmLabel: 'Use my CV',
+      onConfirm: apply,
+    })
+  }
 
   const headlineSuggestion = () => {
     const keywords = report.keywords.slice(0, 3)
+    const previous = profile.headline
     patch({
       headline: `I help teams ship ${keywords[0] ?? 'great products'} · ${keywords.slice(1).join(' · ') || 'Builder'} · Open to new roles`,
     })
+    if (previous.trim()) {
+      useToastStore.getState().push({
+        message: 'Headline replaced',
+        variant: 'info',
+        duration: 6000,
+        key: 'linkedin-headline',
+        actions: [{ label: 'Undo', primary: true, onClick: () => patch({ headline: previous }) }],
+      })
+    }
   }
 
   return (
@@ -31,6 +77,16 @@ export function LinkedinOptimizerApp() {
 
       <main className="mx-auto grid max-w-5xl grid-cols-1 gap-4 px-4 py-6 lg:grid-cols-2">
         <section className="flex flex-col gap-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-medium text-slate-400 dark:text-slate-500">Saved in this browser as you type</span>
+            <button
+              type="button"
+              onClick={startFromCv}
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+            >
+              <FileText size={13} /> Start from my CV
+            </button>
+          </div>
           <div className="flex flex-col gap-1 text-xs font-medium text-slate-600 dark:text-slate-300">
             <span className="flex items-center justify-between">
               <span className="flex items-center gap-2">

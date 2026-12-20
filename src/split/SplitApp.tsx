@@ -1,17 +1,42 @@
 import { useMemo, useState } from 'react'
 import { Receipt, Copy, Plus, Trash2, UserPlus } from 'lucide-react'
 import { ToolHeader } from '../components/ui/ToolHeader'
-import { toast } from '../lib/toast'
+import { toast, useToastStore } from '../lib/toast'
 import { useSplitStore } from './store'
 import {
+  apportion,
   computeBalances,
   formatMoney,
   simplifyDebts,
+  toCents,
   totalSpend,
   validateSplit,
   type Expense,
+  type Person,
   type SplitMode,
 } from './model'
+
+/** Info toast with an Undo button that puts back what was just removed. */
+function undoToast(message: string, onUndo: () => void, duration = 6000) {
+  const id = useToastStore.getState().push({
+    message,
+    description: 'You can undo this for a few seconds.',
+    variant: 'info',
+    duration,
+    actions: [
+      {
+        label: 'Undo',
+        primary: true,
+        onClick: () => {
+          useToastStore.getState().dismiss(id)
+          onUndo()
+        },
+      },
+    ],
+  })
+}
+
+const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? '' : 's'}`
 
 const inputClass =
   'w-full rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-2 text-sm text-slate-700 dark:text-slate-200 outline-none focus:border-indigo-500'
@@ -23,16 +48,26 @@ export function SplitApp() {
   const expenses = useSplitStore((s) => s.expenses)
   const addPerson = useSplitStore((s) => s.addPerson)
   const removePerson = useSplitStore((s) => s.removePerson)
+  const restorePerson = useSplitStore((s) => s.restorePerson)
   const addExpense = useSplitStore((s) => s.addExpense)
   const removeExpense = useSplitStore((s) => s.removeExpense)
+  const restoreExpense = useSplitStore((s) => s.restoreExpense)
 
   const [newName, setNewName] = useState('')
   const [description, setDescription] = useState('')
   const [amount, setAmount] = useState('')
-  const [payerId, setPayerId] = useState(people[0]?.id ?? '')
-  const [participants, setParticipants] = useState<string[]>(people.map((person) => person.id))
+  const [payerChoice, setPayerChoice] = useState('')
+  // Track who is left out rather than who is in, so people added later join new expenses by default.
+  const [excluded, setExcluded] = useState<string[]>([])
   const [mode, setMode] = useState<SplitMode>('even')
   const [values, setValues] = useState<Record<string, string>>({})
+
+  const participants = useMemo(
+    () => people.filter((person) => !excluded.includes(person.id)).map((person) => person.id),
+    [people, excluded],
+  )
+  // Fall back to the first person if the chosen payer has been removed.
+  const payerId = people.some((person) => person.id === payerChoice) ? payerChoice : (people[0]?.id ?? '')
 
   const balances = useMemo(() => computeBalances(people, expenses), [people, expenses])
   const settlements = useMemo(() => simplifyDebts(balances), [balances])
@@ -40,14 +75,14 @@ export function SplitApp() {
 
   const seedValues = (next: SplitMode, ids: string[], amountValue: string): Record<string, string> => {
     if (next === 'even') return {}
-    const count = ids.length || 1
-    const numericAmount = Number(amountValue) || 0
+    const even = ids.map(() => 1)
+    // Whole cents (or hundredths of a percent) that add up exactly, e.g. 33.34 / 33.33 / 33.33.
+    const parts =
+      next === 'percent' ? apportion(10_000, even) : next === 'exact' ? apportion(toCents(Number(amountValue) || 0), even) : null
     const seeded: Record<string, string> = {}
-    for (const id of ids) {
-      if (next === 'percent') seeded[id] = String(100 / count)
-      else if (next === 'exact') seeded[id] = String(numericAmount / count)
-      else seeded[id] = '1'
-    }
+    ids.forEach((id, index) => {
+      seeded[id] = parts ? String((parts[index] ?? 0) / 100) : '1'
+    })
     return seeded
   }
 
@@ -59,11 +94,40 @@ export function SplitApp() {
   const setValue = (id: string, value: string) => setValues((prev) => ({ ...prev, [id]: value }))
 
   const toggleParticipant = (id: string) => {
-    const next = participants.includes(id)
-      ? participants.filter((value) => value !== id)
-      : [...participants, id]
-    setParticipants(next)
+    const included = participants.includes(id)
+    setExcluded((prev) => (included ? [...prev, id] : prev.filter((value) => value !== id)))
+    const next = people
+      .map((person) => person.id)
+      .filter((value) => (value === id ? !included : participants.includes(value)))
     if (mode !== 'even') setValues((prev) => ({ ...seedValues(mode, next, amount), ...prev }))
+  }
+
+  const submitPerson = () => {
+    addPerson(newName)
+    setNewName('')
+    if (mode === 'even') return
+    // Give the newcomer a starting share in the current split mode.
+    const ids = useSplitStore
+      .getState()
+      .people.filter((person) => !excluded.includes(person.id))
+      .map((person) => person.id)
+    setValues((prev) => ({ ...seedValues(mode, ids, amount), ...prev }))
+  }
+
+  const deletePerson = (person: Person) => {
+    const removed = removePerson(person.id)
+    if (!removed) return
+    const count = removed.expenses.length
+    undoToast(
+      count > 0 ? `Removed ${person.name} and ${plural(count, 'expense')}` : `Removed ${person.name}`,
+      () => restorePerson(removed),
+      count > 0 ? 8000 : 6000,
+    )
+  }
+
+  const deleteExpense = (expense: Expense) => {
+    const removed = removeExpense(expense.id)
+    if (removed) undoToast(`Removed ${expense.description}`, () => restoreExpense(removed))
   }
 
   const draftExpense = (): Expense => {
@@ -73,7 +137,7 @@ export function SplitApp() {
       id: 'draft',
       description: description.trim(),
       amount: Math.round((Number(amount) || 0) * 100) / 100,
-      payerId: payerId || people[0]?.id || '',
+      payerId,
       participants,
       split: { mode, values: numeric },
     }
@@ -152,15 +216,16 @@ export function SplitApp() {
             <span className="text-xs font-medium text-slate-400 dark:text-slate-500">People</span>
             <div className="flex flex-wrap gap-1.5">
               {people.map((person) => (
-                <span key={person.id} className="inline-flex items-center gap-1 rounded-full bg-slate-100 dark:bg-slate-800 px-2.5 py-1 text-xs text-slate-600 dark:text-slate-300">
+                <span key={person.id} className="inline-flex items-center rounded-full bg-slate-100 dark:bg-slate-800 pl-3 text-xs text-slate-600 dark:text-slate-300">
                   {person.name}
                   <button
                     type="button"
                     aria-label={`Remove ${person.name}`}
-                    onClick={() => removePerson(person.id)}
-                    className="text-slate-400 dark:text-slate-500 hover:text-red-500"
+                    title={`Remove ${person.name}`}
+                    onClick={() => deletePerson(person)}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-full text-slate-400 dark:text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700 hover:text-red-500"
                   >
-                    <Trash2 size={11} />
+                    <Trash2 size={13} />
                   </button>
                 </span>
               ))}
@@ -173,19 +238,13 @@ export function SplitApp() {
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    addPerson(newName)
-                    setNewName('')
-                  }
+                  if (e.key === 'Enter') submitPerson()
                 }}
               />
               <button
                 type="button"
                 aria-label="Add person"
-                onClick={() => {
-                  addPerson(newName)
-                  setNewName('')
-                }}
+                onClick={submitPerson}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
               >
                 <UserPlus size={14} />
@@ -216,7 +275,7 @@ export function SplitApp() {
                 aria-label="Paid by"
                 className="rounded-md border border-slate-200 dark:border-slate-700 px-2 text-sm text-slate-600 dark:text-slate-300"
                 value={payerId}
-                onChange={(e) => setPayerId(e.target.value)}
+                onChange={(e) => setPayerChoice(e.target.value)}
               >
                 {people.map((person) => (
                   <option key={person.id} value={person.id}>
@@ -230,6 +289,7 @@ export function SplitApp() {
                 <button
                   key={person.id}
                   type="button"
+                  aria-pressed={participants.includes(person.id)}
                   onClick={() => toggleParticipant(person.id)}
                   className={`rounded-full border px-2.5 py-1 text-xs font-medium ${
                     participants.includes(person.id)
@@ -345,10 +405,11 @@ export function SplitApp() {
                       <button
                         type="button"
                         aria-label={`Remove ${expense.description}`}
-                        onClick={() => removeExpense(expense.id)}
-                        className="text-slate-400 dark:text-slate-500 hover:text-red-500"
+                        title={`Remove ${expense.description}`}
+                        onClick={() => deleteExpense(expense)}
+                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-red-500"
                       >
-                        <Trash2 size={13} />
+                        <Trash2 size={14} />
                       </button>
                     </li>
                   )

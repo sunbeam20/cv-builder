@@ -9,9 +9,14 @@ interface InterviewState {
   answers: StarAnswer[]
   practiced: string[]
   notes: Record<string, string>
+  /** The STAR answer being written; kept here so it survives navigation and reloads. */
+  draft: StarAnswer | null
   addAnswer: (answer?: StarAnswer) => string
   updateAnswer: (id: string, patch: Partial<StarAnswer>) => void
   removeAnswer: (id: string) => void
+  /** Put a removed answer back at `index` (used by Undo). */
+  restoreAnswer: (answer: StarAnswer, index?: number) => void
+  setDraft: (draft: StarAnswer | null) => void
   markPracticed: (question: string) => void
   setNote: (question: string, value: string) => void
   resetProgress: () => void
@@ -23,6 +28,7 @@ export const useInterviewStore = create<InterviewState>()(
       answers: [],
       practiced: [],
       notes: {},
+      draft: null,
 
       addAnswer: (answer) => {
         const next = answer ?? emptyAnswer()
@@ -42,6 +48,18 @@ export const useInterviewStore = create<InterviewState>()(
         set((state) => {
           const index = state.answers.findIndex((item) => item.id === id)
           if (index !== -1) state.answers.splice(index, 1)
+        }),
+
+      restoreAnswer: (answer, index = 0) =>
+        set((state) => {
+          if (state.answers.some((item) => item.id === answer.id)) return
+          const at = Math.max(0, Math.min(index, state.answers.length))
+          state.answers.splice(at, 0, answer)
+        }),
+
+      setDraft: (draft) =>
+        set((state) => {
+          state.draft = draft
         }),
 
       markPracticed: (question) =>
@@ -65,7 +83,7 @@ export const useInterviewStore = create<InterviewState>()(
       version: 2,
       migrate: (persisted, _version) => {
         const state = (persisted ?? {}) as Partial<InterviewState>
-        return { ...state, notes: state.notes ?? {} } as InterviewState
+        return { ...state, notes: state.notes ?? {}, draft: state.draft ?? null } as InterviewState
       },
     },
   ),

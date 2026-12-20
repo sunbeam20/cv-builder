@@ -1,5 +1,18 @@
-import { describe, expect, it } from 'vitest'
-import { duplicateInvoice, emptyInvoice, invoiceTotals, invoiceValid, lineTotal, nextInvoiceNumber } from './model'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  duplicateInvoice,
+  emptyInvoice,
+  invoiceTotals,
+  invoiceValid,
+  isBlankInvoice,
+  lineTotal,
+  nextInvoiceNumber,
+  sameInvoice,
+} from './model'
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 describe('lineTotal / invoiceTotals', () => {
   it('computes line and invoice totals with tax', () => {
@@ -67,5 +80,39 @@ describe('duplicateInvoice', () => {
     expect(copy.status).toBe('sent')
     expect(copy.paymentDetails).toBe('IBAN 123')
     expect(copy.notes).toBe(invoice.notes)
+  })
+})
+
+describe('invoice dates', () => {
+  it('uses the local calendar date just after midnight', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 0, 15, 0, 30))
+    const invoice = emptyInvoice()
+    expect(invoice.issueDate).toBe('2026-01-15')
+    expect(invoice.dueDate).toBe('2026-01-29')
+  })
+
+  it('uses the local calendar date late in the evening', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 31, 23, 30))
+    const invoice = emptyInvoice()
+    expect(invoice.issueDate).toBe('2026-12-31')
+    expect(invoice.dueDate).toBe('2027-01-14')
+  })
+})
+
+describe('isBlankInvoice / sameInvoice', () => {
+  it('treats a fresh invoice as blank until something is typed', () => {
+    const invoice = emptyInvoice()
+    expect(isBlankInvoice(invoice)).toBe(true)
+    expect(isBlankInvoice({ ...invoice, to: { ...invoice.to, name: 'Acme' } })).toBe(false)
+    expect(isBlankInvoice({ ...invoice, items: [{ id: 'i', description: '', quantity: 1, unitPrice: 5 }] })).toBe(false)
+  })
+
+  it('compares invoices regardless of key order', () => {
+    const invoice = emptyInvoice()
+    const reordered = Object.fromEntries(Object.entries(invoice).reverse()) as typeof invoice
+    expect(sameInvoice(invoice, reordered)).toBe(true)
+    expect(sameInvoice(invoice, { ...invoice, notes: 'Changed' })).toBe(false)
   })
 })

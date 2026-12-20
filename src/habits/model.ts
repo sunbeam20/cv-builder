@@ -73,23 +73,122 @@ export function currentStreak(habit: Habit, today: Date = new Date()): number {
   return streak
 }
 
-/** Longest satisfied run ever recorded for the habit. */
-export function bestStreak(habit: Habit): number {
-  const keys = [...new Set([...Object.keys(habit.done), ...Object.keys(habit.frozen)])]
+const satisfiedKeys = (habit: Habit): string[] =>
+  [...new Set([...Object.keys(habit.done), ...Object.keys(habit.frozen)])]
     .filter((key) => isSatisfied(habit, key))
     .sort()
+
+/** Longest satisfied run ever recorded for the habit. */
+export function bestStreak(habit: Habit): number {
   let best = 0
   let run = 0
   let previous: string | null = null
-  for (const key of keys) {
-    const consecutive =
-      previous !== null && parseKey(key).getTime() - parseKey(previous).getTime() === 86_400_000
+  for (const key of satisfiedKeys(habit)) {
+    // Compare calendar keys, not milliseconds: a DST day is 23 or 25 hours long.
+    const consecutive = previous !== null && dateKey(addDays(parseKey(previous), 1)) === key
     run = consecutive ? run + 1 : 1
     best = Math.max(best, run)
     previous = key
   }
   return best
 }
+
+/* --- Weekly streaks -------------------------------------------------------- */
+
+export type StreakUnit = 'day' | 'week'
+
+export interface Streak {
+  count: number
+  unit: StreakUnit
+}
+
+const weeklyTarget = (habit: Habit): number => Math.max(1, Math.min(7, Math.round(habit.targetPerWeek || 7)))
+
+/** Daily habits keep their streak in days; habits with a target under 7×/week count weeks that met it. */
+export const streakUnit = (habit: Habit): StreakUnit => (weeklyTarget(habit) >= 7 ? 'day' : 'week')
+
+/** Satisfied (done or frozen) days in the Monday-based week starting at `weekStart`. */
+const satisfiedInWeek = (habit: Habit, weekStart: Date): number => {
+  let count = 0
+  for (let i = 0; i < 7; i += 1) {
+    if (isSatisfied(habit, dateKey(addDays(weekStart, i)))) count += 1
+  }
+  return count
+}
+
+/**
+ * Consecutive weeks that met the weekly target, ending this week. The current
+ * week counts once met; until then it keeps the streak alive as long as the
+ * days left (today included) could still reach the target.
+ */
+export function currentWeekStreak(habit: Habit, today: Date = new Date()): number {
+  const target = weeklyTarget(habit)
+  const weekStart = startOfWeek(today)
+  const thisWeek = satisfiedInWeek(habit, weekStart)
+  let streak = 0
+  if (thisWeek >= target) {
+    streak = 1
+  } else {
+    const todayIndex = (startOfDay(today).getDay() + 6) % 7
+    let open = 0
+    for (let i = todayIndex; i < 7; i += 1) {
+      if (!isSatisfied(habit, dateKey(addDays(weekStart, i)))) open += 1
+    }
+    if (thisWeek + open < target) return 0
+  }
+  let cursor = addDays(weekStart, -7)
+  while (satisfiedInWeek(habit, cursor) >= target) {
+    streak += 1
+    cursor = addDays(cursor, -7)
+  }
+  return streak
+}
+
+/** Longest run of consecutive weeks that met the weekly target. */
+export function bestWeekStreak(habit: Habit): number {
+  const target = weeklyTarget(habit)
+  const perWeek = new Map<string, number>()
+  for (const key of satisfiedKeys(habit)) {
+    const week = dateKey(startOfWeek(parseKey(key)))
+    perWeek.set(week, (perWeek.get(week) ?? 0) + 1)
+  }
+  const metWeeks = [...perWeek]
+    .filter(([, count]) => count >= target)
+    .map(([week]) => week)
+    .sort()
+  let best = 0
+  let run = 0
+  let previous: string | null = null
+  for (const week of metWeeks) {
+    run = previous !== null && dateKey(addDays(parseKey(previous), 7)) === week ? run + 1 : 1
+    best = Math.max(best, run)
+    previous = week
+  }
+  return best
+}
+
+/** The habit's current streak in its own unit (days, or weeks for under-7×/week targets). */
+export const habitStreak = (habit: Habit, today: Date = new Date()): Streak =>
+  streakUnit(habit) === 'day'
+    ? { count: currentStreak(habit, today), unit: 'day' }
+    : { count: currentWeekStreak(habit, today), unit: 'week' }
+
+export const habitBestStreak = (habit: Habit): Streak =>
+  streakUnit(habit) === 'day'
+    ? { count: bestStreak(habit), unit: 'day' }
+    : { count: bestWeekStreak(habit), unit: 'week' }
+
+/** Compact label: "5" for days (the flame implies days), "3 wk" for weeks. */
+export const formatStreak = (streak: Streak): string =>
+  streak.unit === 'day' ? String(streak.count) : `${streak.count} wk`
+
+export const describeStreak = (streak: Streak): string => {
+  const noun = streak.unit === 'day' ? 'day' : 'week'
+  return `${streak.count} ${noun}${streak.count === 1 ? '' : 's'}`
+}
+
+/** Rough length in days, to compare a day streak with a week streak. */
+export const streakDays = (streak: Streak): number => (streak.unit === 'week' ? streak.count * 7 : streak.count)
 
 export interface WeekDay {
   key: string
@@ -150,6 +249,28 @@ export function recentDays(habit: Habit, count: number, today: Date = new Date()
       done: Boolean(habit.done[key]),
       frozen: Boolean(habit.frozen[key]),
       future: false,
+      today: key === todayKey,
+    })
+  }
+  return days
+}
+
+/**
+ * A Monday-first calendar of the last `weeks` weeks for the heatmap: `weeks × 7`
+ * days, oldest first, ending with the current week (later days flagged future).
+ */
+export function calendarWeeks(habit: Habit, weeks: number, today: Date = new Date()): WeekDay[] {
+  const todayKey = dateKey(startOfDay(today))
+  const start = addDays(startOfWeek(today), -7 * (weeks - 1))
+  const days: WeekDay[] = []
+  for (let i = 0; i < weeks * 7; i += 1) {
+    const key = dateKey(addDays(start, i))
+    days.push({
+      key,
+      label: WEEKDAY_LABELS[i % 7] ?? '',
+      done: Boolean(habit.done[key]),
+      frozen: Boolean(habit.frozen[key]),
+      future: key > todayKey,
       today: key === todayKey,
     })
   }

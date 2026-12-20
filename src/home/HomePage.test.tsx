@@ -3,6 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { HomePage } from './HomePage'
 import { BRAND } from './config'
 import { useHubStore } from './hubStore'
+import { LIVE_TOOLS } from './tools'
 
 describe('HomePage', () => {
   beforeEach(() => {
@@ -11,18 +12,39 @@ describe('HomePage', () => {
     useHubStore.setState({ recents: [], favourites: [], visited: [], journey: null })
   })
 
-  it('renders the brand, hero, and tool cards', () => {
+  it('renders the brand, hero, and a card for every tool', () => {
     render(<HomePage />)
     expect(screen.getAllByText(BRAND).length).toBeGreaterThan(0)
-    expect(screen.getAllByText('CV Builder').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('Live').length).toBeGreaterThan(0)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Free tools for your next career move.')
+    expect(screen.getAllByRole('button', { name: /^Open / })).toHaveLength(LIVE_TOOLS.length)
     expect(screen.getByLabelText(`${BRAND} home`)).toBeInTheDocument()
   })
 
-  it('launches the tool from its card', () => {
+  it('opens a tool from anywhere on its card, and pins it without opening it', () => {
     render(<HomePage />)
-    fireEvent.click(screen.getByText('Launch CV Builder'))
+    fireEvent.click(screen.getByRole('button', { name: 'Pin CV Builder' }))
+    expect(window.location.hash).toBe('#/')
+    expect(useHubStore.getState().favourites).toContain('cv')
+    fireEvent.click(screen.getByRole('button', { name: 'Open CV Builder' }))
     expect(window.location.hash).toBe('#/cv-builder')
+  })
+
+  it('flags the newest tools', () => {
+    render(<HomePage />)
+    const card = screen.getByRole('button', { name: 'Open Job Ad Decoder' }).closest('h3')!
+    expect(within(card).getByText('New')).toBeInTheDocument()
+  })
+
+  it('filters the directory by category, and back to all', () => {
+    render(<HomePage />)
+    const filters = screen.getByRole('group', { name: 'Show tools by category' })
+    fireEvent.click(within(filters).getByRole('button', { name: /Finance/ }))
+    expect(screen.getAllByRole('button', { name: /^Open / }).map((button) => button.textContent)).toEqual([
+      'Invoice Generator',
+      'Expense Splitter',
+    ])
+    fireEvent.click(within(filters).getByRole('button', { name: /Finance/ }))
+    expect(screen.getAllByRole('button', { name: /^Open / })).toHaveLength(LIVE_TOOLS.length)
   })
 
   it('shows the privacy banner', () => {

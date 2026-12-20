@@ -30,15 +30,19 @@ import {
   applyTheme,
   backgroundStyle,
   clampDimension,
+  MAX_IMAGE_LENGTH,
   findSize,
   fontFamily,
+  imageMaxEdge,
   layout,
   loadDesign,
   saveDesign,
   type BannerAlign,
   type BannerDesign,
   type BannerVAlign,
+  type SaveResult,
 } from './design'
+import { downscaleImage } from '../lib/image'
 
 const JUSTIFY: Record<BannerAlign, string> = {
   left: 'flex-start',
@@ -152,6 +156,26 @@ function useBannerScale(width: number) {
   return { ref, scale }
 }
 
+function notifySaveProblem(result: Exclude<SaveResult, 'saved'>, hasImage: boolean) {
+  const options = { key: 'banner-save', duration: 8000 }
+  if (result === 'saved-without-image') {
+    toast.error('Couldn’t save: the image is too large for this browser’s storage', {
+      ...options,
+      description: 'Your other changes are saved, but the image will be gone after a reload. Try a smaller image.',
+    })
+  } else if (hasImage) {
+    toast.error('Couldn’t save: the image is too large for this browser’s storage', {
+      ...options,
+      description: 'Changes won’t survive a reload until you remove the image or free up browser storage.',
+    })
+  } else {
+    toast.error('Couldn’t save your banner', {
+      ...options,
+      description: 'This browser’s storage is full or blocked, so changes won’t survive a reload.',
+    })
+  }
+}
+
 export function BannerApp() {
   const [design, setDesign] = useState<BannerDesign>(loadDesign)
   const [busy, setBusy] = useState(false)
@@ -160,8 +184,19 @@ export function BannerApp() {
   const resume = useResumeStore((s) => s.resume)
   const { ref: wrapperRef, scale } = useBannerScale(design.width)
 
+  // Saving can fail (storage full, often from a big image); say so instead of losing edits silently.
+  const lastSave = useRef<SaveResult>('saved')
+  const imageJustAdded = useRef(false)
   useEffect(() => {
-    saveDesign(design)
+    const result = saveDesign(design)
+    const justAdded = imageJustAdded.current
+    imageJustAdded.current = false
+    if (result === 'saved') {
+      if (justAdded) toast.success('Background image added', { key: 'banner-save' })
+    } else if (justAdded || result !== lastSave.current) {
+      notifySaveProblem(result, Boolean(design.imageUrl))
+    }
+    lastSave.current = result
   }, [design])
 
   const update = (patch: Partial<BannerDesign>) => setDesign((prev) => ({ ...prev, ...patch }))
@@ -183,13 +218,12 @@ export function BannerApp() {
       toast.error('Please choose an image file')
       return
     }
-    const reader = new FileReader()
-    reader.onload = () => {
-      update({ bgType: 'image', imageUrl: String(reader.result) })
-      toast.success('Background image added')
-    }
-    reader.onerror = () => toast.error('Couldn’t read that image')
-    reader.readAsDataURL(file)
+    downscaleImage(file, { maxEdge: imageMaxEdge(design), maxLength: MAX_IMAGE_LENGTH, matte: design.bgColor })
+      .then((imageUrl) => {
+        imageJustAdded.current = true
+        update({ bgType: 'image', imageUrl })
+      })
+      .catch(() => toast.error('Couldn’t read that image', { description: 'Try a JPEG or PNG file.' }))
   }
 
   const importFromCv = () => {
@@ -633,6 +667,7 @@ export function BannerApp() {
           ref={fileRef}
           type="file"
           accept="image/*"
+          aria-label="Upload background image"
           className="hidden"
           onChange={(event) => {
             const file = event.target.files?.[0]

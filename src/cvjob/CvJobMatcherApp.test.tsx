@@ -28,4 +28,28 @@ describe('CvJobMatcherApp', () => {
     fireEvent.click(screen.getByRole('button', { name: /Save/i }))
     expect(screen.getByText('Acme role')).toBeInTheDocument()
   })
+
+  it('tries the sample CV without touching the saved CV', () => {
+    useResumeStore.getState().update((draft) => {
+      draft.profile.fullName = 'Sam Visitor'
+    })
+    const saved = useResumeStore.getState().resume
+    const pastLength = useResumeStore.getState().past.length
+    render(<CvJobMatcherApp />)
+    fireEvent.change(screen.getByLabelText('Job description'), { target: { value: 'react typescript' } })
+    fireEvent.click(screen.getByRole('button', { name: /Analyse match/i }))
+    expect(screen.getByLabelText('Match score')).toHaveTextContent('0%')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try the sample CV' }))
+    expect(screen.getByText('Using the sample CV')).toBeInTheDocument()
+    // The open report is re-run against the sample, which lists both keywords.
+    expect(screen.getByLabelText('Match score')).not.toHaveTextContent(/^0%$/)
+    expect(useResumeStore.getState().resume).toBe(saved)
+    expect(useResumeStore.getState().past).toHaveLength(pastLength)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Use my CV' }))
+    expect(screen.queryByText('Using the sample CV')).not.toBeInTheDocument()
+    expect(screen.getByText(/Analysing: Sam Visitor/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Match score')).toHaveTextContent('0%')
+  })
 })

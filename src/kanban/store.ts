@@ -17,10 +17,16 @@ export const STORAGE_KEY = 'kanban-board-v1'
 interface KanbanState {
   board: Board
   addColumn: (title: string) => void
+  /** Trims the name; an empty name is ignored so the column keeps its old one. */
   renameColumn: (columnId: string, title: string) => void
   removeColumn: (columnId: string) => void
   moveColumn: (columnId: string, direction: -1 | 1) => void
-  addCard: (columnId: string, input: { title: string; description?: string; labels?: string[]; priority?: Priority }) => void
+  /** Adds a card at `index` in the column (default: the end). */
+  addCard: (
+    columnId: string,
+    input: { title: string; description?: string; labels?: string[]; priority?: Priority },
+    index?: number,
+  ) => void
   updateCard: (cardId: string, patch: Partial<Pick<Card, 'title' | 'description' | 'labels' | 'priority'>>) => void
   removeCard: (cardId: string) => void
   moveCard: (cardId: string, toColumnId: string, index?: number) => void
@@ -40,7 +46,8 @@ export const useKanbanStore = create<KanbanState>()(
       renameColumn: (columnId, title) =>
         set((state) => {
           const column = state.board.columns.find((item) => item.id === columnId)
-          if (column) column.title = title.trim() || column.title
+          const clean = title.trim()
+          if (column && clean) column.title = clean
         }),
 
       removeColumn: (columnId) =>
@@ -60,20 +67,26 @@ export const useKanbanStore = create<KanbanState>()(
           if (column) state.board.columns.splice(target, 0, column)
         }),
 
-      addCard: (columnId, input) =>
+      addCard: (columnId, input, index = Number.MAX_SAFE_INTEGER) =>
         set((state) => {
           const column = state.board.columns.find((item) => item.id === columnId)
           if (!column) return
           const card = createCard(input)
           state.board.cards[card.id] = card
-          column.cardIds.push(card.id)
+          column.cardIds.splice(Math.max(0, Math.min(index, column.cardIds.length)), 0, card.id)
         }),
 
       updateCard: (cardId, patch) =>
         set((state) => {
           const card = state.board.cards[cardId]
           if (!card) return
-          Object.assign(card, patch)
+          // Same clean-up as a new card: no stray spaces or empty labels.
+          Object.assign(card, {
+            ...patch,
+            ...(patch.title !== undefined ? { title: patch.title.trim() || card.title } : {}),
+            ...(patch.description !== undefined ? { description: patch.description.trim() } : {}),
+            ...(patch.labels !== undefined ? { labels: patch.labels.map((label) => label.trim()).filter(Boolean) } : {}),
+          })
         }),
 
       removeCard: (cardId) =>

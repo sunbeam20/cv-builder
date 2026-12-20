@@ -8,6 +8,7 @@ const styles = StyleSheet.create({
   date: { marginTop: 20, marginBottom: 12 },
   companyBlock: { marginBottom: 12 },
   paragraph: { marginBottom: 12 },
+  signature: { marginTop: 2 },
 })
 
 export function CoverLetterPdf({ letter }: { letter: CoverLetter }) {
@@ -18,14 +19,13 @@ export function CoverLetterPdf({ letter }: { letter: CoverLetter }) {
     .map((value) => value.trim())
     .filter(Boolean)
   const linkLine = letter.sender.links.filter(Boolean).join(' · ')
+  const senderName = letter.sender.name.trim()
   const bodyParagraphs = letter.body.trim() ? letter.body.trim().split(/\n\s*\n/) : []
 
   return (
     <Document>
       <Page size="A4" style={[styles.page, { padding: letter.margin, fontFamily }]}>
-        {letter.sender.name.trim() ? (
-          <Text style={[styles.name, { color: letter.accent }]}>{letter.sender.name.trim()}</Text>
-        ) : null}
+        {senderName ? <Text style={[styles.name, { color: letter.accent }]}>{senderName}</Text> : null}
         {contactLines.length ? <Text style={styles.contact}>{contactLines.join(' · ')}</Text> : null}
         {linkLine ? <Text style={styles.contact}>{linkLine}</Text> : null}
 
@@ -50,7 +50,13 @@ export function CoverLetterPdf({ letter }: { letter: CoverLetter }) {
           </Text>
         ))}
 
-        {letter.closing.trim() ? <Text style={styles.paragraph}>{letter.closing.trim()}</Text> : null}
+        {/* Sign-off and name stay together on one page. */}
+        {letter.closing.trim() || senderName ? (
+          <View wrap={false}>
+            {letter.closing.trim() ? <Text>{letter.closing.trim()}</Text> : null}
+            {senderName ? <Text style={styles.signature}>{senderName}</Text> : null}
+          </View>
+        ) : null}
       </Page>
     </Document>
   )

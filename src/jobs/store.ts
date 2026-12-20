@@ -5,7 +5,7 @@ import { current, type Draft } from 'immer'
 import type { Application, ApplicationStatus } from '../types'
 import { crossOriginStorage } from '../lib/crossOrigin'
 import { uid } from '../lib/helpers'
-import { mergeApplications, normalizeApplication, type SavedView } from './model'
+import { mergeApplications, normalizeApplication, withAppliedDate, type SavedView } from './model'
 
 export const STORAGE_KEY = 'job-tracker-v1'
 /** Legacy location: applications used to live inside the CV Builder store. */
@@ -84,6 +84,7 @@ export const useJobsStore = create<JobsState>()(
 
       restoreApplication: (application, index = 0) =>
         set((state) => {
+          if (state.applications.some((existing) => existing.id === application.id)) return
           const at = Math.max(0, Math.min(index, state.applications.length))
           state.applications.splice(at, 0, normalizeApplication(application))
         }),
@@ -92,6 +93,7 @@ export const useJobsStore = create<JobsState>()(
         set((state) => {
           const application = state.applications.find((a) => a.id === id)
           if (!application || application.status === status) return
+          application.date = withAppliedDate({ status, date: application.date }, application.status).date
           application.status = status
           application.updatedAt = now()
           application.history.push({

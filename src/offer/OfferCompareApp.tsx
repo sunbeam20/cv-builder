@@ -1,8 +1,11 @@
 import { Scale, Plus, Star, Trash2, TrendingUp } from 'lucide-react'
 import { ToolHeader } from '../components/ui/ToolHeader'
 import { useOfferStore } from './store'
+import { useToastStore } from '../lib/toast'
 import {
+  RANKING_YEARS,
   adjustedComp,
+  averageAnnualComp,
   bestOfferId,
   effectiveTotal,
   formatCompact,
@@ -43,7 +46,9 @@ function ProjectionChart({ offer, currency }: { offer: Offer; currency: string }
     <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 shadow-sm">
       <div className="flex items-baseline justify-between gap-2">
         <p className="truncate text-sm font-semibold text-slate-700 dark:text-slate-200">{offer.company || 'Offer'}</p>
-        <p className="shrink-0 text-[11px] text-slate-400 dark:text-slate-500">{formatMoney(projectedComp(offer, CHART_YEARS)[0], currency)} first year</p>
+        <p className="shrink-0 text-[11px] text-slate-400 dark:text-slate-500">
+          {formatMoney(values[0] ?? 0, currency)} year 1 · {formatMoney(averageAnnualComp(offer, CHART_YEARS), currency)} avg/yr
+        </p>
       </div>
       <svg
         viewBox={`0 0 ${chartWidth} ${CHART_HEIGHT}`}
@@ -78,9 +83,22 @@ export function OfferCompareApp() {
   const addOffer = useOfferStore((s) => s.addOffer)
   const updateOffer = useOfferStore((s) => s.updateOffer)
   const removeOffer = useOfferStore((s) => s.removeOffer)
+  const restoreOffer = useOfferStore((s) => s.restoreOffer)
+  const deleteOffer = (offer: Offer) => {
+    const index = offers.findIndex((item) => item.id === offer.id)
+    removeOffer(offer.id)
+    useToastStore.getState().push({
+      message: `Removed ${offer.company || 'offer'}`,
+      description: 'You can undo this for a few seconds.',
+      variant: 'info',
+      duration: 6000,
+      actions: [{ label: 'Undo', primary: true, onClick: () => restoreOffer(offer, index) }],
+    })
+  }
   const setCurrency = useOfferStore((s) => s.setCurrency)
 
   const bestId = bestOfferId(offers)
+  const best = offers.find((offer) => offer.id === bestId)
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-800">
@@ -113,7 +131,7 @@ export function OfferCompareApp() {
         </div>
 
         <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-sm">
-          <table className="w-full min-w-[1100px] text-sm">
+          <table className="w-full min-w-[1200px] text-sm">
             <thead>
               <tr className="border-b border-slate-100 dark:border-slate-800 text-left text-xs text-slate-400 dark:text-slate-500">
                 <th className="p-3 font-medium">Offer</th>
@@ -122,9 +140,10 @@ export function OfferCompareApp() {
                     {field.label}
                   </th>
                 ))}
-                <th className="p-3 font-medium">Total</th>
-                <th className="p-3 font-medium">After-tax</th>
-                <th className="p-3 font-medium">Cost-adjusted</th>
+                <th className="p-3 font-medium">Year 1</th>
+                <th className="p-3 font-medium">{RANKING_YEARS}-yr avg / yr</th>
+                <th className="p-3 font-medium">After-tax avg</th>
+                <th className="p-3 font-medium">Cost-adjusted avg</th>
                 <th className="p-3" />
               </tr>
             </thead>
@@ -168,6 +187,10 @@ export function OfferCompareApp() {
                       <span title={formatMoney(totalComp(offer), currency)}>{formatMoney(totalComp(offer), currency)}</span>
                       <span className="block text-[11px] font-normal text-slate-400 dark:text-slate-500">{formatMoney(monthlyTake(offer), currency)}/mo</span>
                     </td>
+                    <td className="p-3 font-medium text-slate-800 dark:text-slate-100">
+                      <span title={formatMoney(averageAnnualComp(offer), currency)}>{formatMoney(averageAnnualComp(offer), currency)}</span>
+                      <span className="block text-[11px] font-normal text-slate-400 dark:text-slate-500">over {RANKING_YEARS} years</span>
+                    </td>
                     <td className="p-3 text-slate-600 dark:text-slate-300">
                       <span title={formatMoney(effectiveTotal(offer), currency)}>{formatMoney(effectiveTotal(offer), currency)}</span>
                       <span className="block text-[11px] text-slate-400 dark:text-slate-500">{offer.taxRate}% tax</span>
@@ -177,7 +200,10 @@ export function OfferCompareApp() {
                         {formatMoney(adjustedComp(offer), currency)}
                       </span>
                       {isBest ? (
-                        <span className="mt-0.5 flex items-center gap-1 text-[11px] font-medium text-indigo-600 dark:text-indigo-400">
+                        <span
+                          title={`Highest after-tax, cost-adjusted average over ${RANKING_YEARS} years`}
+                          className="mt-0.5 flex items-center gap-1 text-[11px] font-medium text-indigo-600 dark:text-indigo-400"
+                        >
                           <Star size={11} /> Best
                         </span>
                       ) : null}
@@ -186,7 +212,7 @@ export function OfferCompareApp() {
                       <button
                         type="button"
                         aria-label={`Delete ${offer.company || 'offer'}`}
-                        onClick={() => removeOffer(offer.id)}
+                        onClick={() => deleteOffer(offer)}
                         className="text-slate-400 dark:text-slate-500 hover:text-red-500"
                       >
                         <Trash2 size={15} />
@@ -199,13 +225,18 @@ export function OfferCompareApp() {
           </table>
         </div>
 
-        {offers.length > 1 ? (
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          Year 1 counts the equity that vests in year one plus any sign-on bonus. Equity vests nothing before the
+          cliff, then the share built up so far vests at once. After-tax, cost-adjusted and Best use the average
+          yearly total over the first {RANKING_YEARS} years, so a full grant and a one-off sign-on are weighed fairly.
+        </p>
+
+        {offers.length > 1 && best ? (
           <p className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 text-sm text-slate-500 dark:text-slate-400 shadow-sm">
             Best cost-adjusted offer:{' '}
-            <span className="font-semibold text-slate-800 dark:text-slate-100">
-              {offers.find((offer) => offer.id === bestId)?.company || '—'}
-            </span>{' '}
-            at {formatMoney(adjustedComp(offers.find((offer) => offer.id === bestId) ?? offers[0]!), currency)} adjusted.
+            <span className="font-semibold text-slate-800 dark:text-slate-100">{best.company || '—'}</span> at{' '}
+            {formatMoney(adjustedComp(best), currency)} a year adjusted, averaged over {RANKING_YEARS} years (year 1:{' '}
+            {formatMoney(totalComp(best), currency)} before tax).
           </p>
         ) : null}
 

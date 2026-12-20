@@ -90,7 +90,9 @@ export function NotesApp() {
           </div>
 
           <div className="flex max-h-[60vh] flex-col gap-1.5 overflow-y-auto">
-            {filtered.length === 0 ? (
+            {notes.length === 0 ? (
+              <p className="p-3 text-center text-xs text-slate-400 dark:text-slate-500">No notes yet.</p>
+            ) : filtered.length === 0 ? (
               <p className="p-3 text-center text-xs text-slate-400 dark:text-slate-500">No notes match.</p>
             ) : (
               filtered.map((note) => (
@@ -178,6 +180,23 @@ export function NotesApp() {
                 ) : null}
               </div>
             </>
+          ) : notes.length === 0 ? (
+            <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 p-8 text-center">
+              <NotebookPen size={28} className="text-indigo-600 dark:text-indigo-400" />
+              <div>
+                <p className="text-sm font-medium text-slate-700 dark:text-slate-200">No notes yet</p>
+                <p className="mt-1 text-sm text-slate-400 dark:text-slate-500">
+                  Write in Markdown and see it rendered as you type. Notes stay in this browser.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={createNew}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-500"
+              >
+                <Plus size={15} /> New note
+              </button>
+            </div>
           ) : (
             <p className="grid flex-1 place-items-center rounded-xl border border-dashed border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 p-8 text-center text-sm text-slate-400 dark:text-slate-500">
               Select a note or create a new one.

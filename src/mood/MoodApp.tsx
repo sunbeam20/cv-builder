@@ -1,57 +1,119 @@
-import { useMemo, useState } from 'react'
-import { Smile, Trash2 } from 'lucide-react'
+import { useMemo, useRef, useState } from 'react'
+import { Pencil, Smile, Trash2 } from 'lucide-react'
 import { ToolHeader } from '../components/ui/ToolHeader'
-import { toast } from '../lib/toast'
+import { toast, useToastStore } from '../lib/toast'
+import { localDateKey, useToday } from '../lib/useToday'
 import { useMoodStore } from './store'
 import {
   MOODS,
   MOOD_TAGS,
-  dateKey,
+  formFromEntry,
+  formToFields,
   moodMeta,
   sortByDateDesc,
   summarise,
   trend,
+  type MoodEntry,
+  type MoodForm,
 } from './model'
 
 const inputClass =
   'rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-2 text-sm text-slate-700 dark:text-slate-200 outline-none focus:border-indigo-500'
 
+const offerUndo = (message: string, undo: () => void) => {
+  const id = useToastStore.getState().push({
+    message,
+    description: 'You can undo this for a few seconds.',
+    variant: 'info',
+    duration: 6000,
+    actions: [
+      {
+        label: 'Undo',
+        primary: true,
+        onClick: () => {
+          toast.dismiss(id)
+          undo()
+        },
+      },
+    ],
+  })
+}
+
 export function MoodApp() {
   const entries = useMoodStore((s) => s.entries)
   const addEntry = useMoodStore((s) => s.addEntry)
+  const updateEntry = useMoodStore((s) => s.updateEntry)
   const removeEntry = useMoodStore((s) => s.removeEntry)
+  const restoreEntry = useMoodStore((s) => s.restoreEntry)
 
-  const today = dateKey(new Date())
-  const [date, setDate] = useState(today)
-  const [mood, setMood] = useState(4)
-  const [tags, setTags] = useState<string[]>([])
-  const [gratitude, setGratitude] = useState('')
-  const [note, setNote] = useState('')
+  const today = useToday()
+  // null = follow today (rolls over at midnight); a string = a day the user picked.
+  const [pickedDate, setPickedDate] = useState<string | null>(null)
+  const date = pickedDate ?? today
+  const existing = entries.find((entry) => entry.date === date)
+  const existingId = existing?.id ?? null
 
+  const [form, setForm] = useState<MoodForm>(() => formFromEntry(existing))
+  const [loadedId, setLoadedId] = useState<string | null>(existingId)
+  // When the chosen day already has an entry, load it for editing; when leaving
+  // an entry for an empty day, start blank. A new-entry draft survives date changes.
+  if (loadedId !== existingId) {
+    setLoadedId(existingId)
+    setForm(formFromEntry(existing))
+  }
+
+  const formRef = useRef<HTMLElement>(null)
   const sorted = useMemo(() => sortByDateDesc(entries), [entries])
-  const summary = useMemo(() => summarise(entries), [entries])
+  const summary = useMemo(() => summarise(entries, today), [entries, today])
   const series = useMemo(() => trend(entries, 14), [entries])
 
+  const patchForm = (patch: Partial<MoodForm>) => setForm((prev) => ({ ...prev, ...patch }))
+
   const toggleTag = (tag: string) =>
-    setTags((prev) => (prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]))
+    setForm((prev) => ({
+      ...prev,
+      tags: prev.tags.includes(tag) ? prev.tags.filter((t) => t !== tag) : [...prev.tags, tag],
+    }))
+
+  const pickDate = (value: string) => setPickedDate(value === localDateKey() ? null : value)
 
   const submit = () => {
-    if (entries.some((entry) => entry.date === date)) {
+    if (existing) {
+      updateEntry(existing.id, formToFields(form))
+      toast.success('Journal updated')
+      return
+    }
+    const target = pickedDate ?? localDateKey()
+    if (!target) {
+      toast.error('Pick a date first')
+      return
+    }
+    if (!addEntry({ date: target, ...formToFields(form) })) {
       toast.error('You already journaled that day')
       return
     }
-    addEntry({
-      date,
-      mood,
-      tags,
-      gratitude: gratitude.split('\n'),
-      note,
-    })
-    setGratitude('')
-    setNote('')
-    setTags([])
     toast.success('Journal saved')
   }
+
+  const editEntry = (entry: MoodEntry) => {
+    setPickedDate(entry.date)
+    setLoadedId(entry.id)
+    setForm(formFromEntry(entry))
+    formRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+  }
+
+  const deleteEntry = (entry: MoodEntry) => {
+    removeEntry(entry.id)
+    offerUndo(`Deleted the entry for ${entry.date}`, () => {
+      if (!restoreEntry(entry)) toast.error('That day has a newer entry, so the old one was not restored')
+    })
+  }
+
+  const editingLabel = existing
+    ? date === today
+      ? 'Editing today’s entry'
+      : `Editing the entry for ${date}`
+    : null
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-800">
@@ -62,11 +124,27 @@ export function MoodApp() {
       />
 
       <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-6">
-        <section className="flex flex-col gap-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 shadow-sm">
+        <section
+          ref={formRef}
+          aria-label="Journal entry"
+          className="flex scroll-mt-20 flex-col gap-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 shadow-sm"
+        >
+          <p role="status" className="flex flex-wrap items-center gap-2 text-xs font-medium text-indigo-600 dark:text-indigo-400 empty:hidden">
+            {editingLabel}
+            {pickedDate !== null && pickedDate !== today ? (
+              <button
+                type="button"
+                onClick={() => setPickedDate(null)}
+                className="rounded px-1 text-slate-500 dark:text-slate-400 underline hover:text-slate-700 dark:hover:text-slate-200"
+              >
+                Back to today
+              </button>
+            ) : null}
+          </p>
           <div className="flex flex-wrap items-end gap-3">
             <label className="flex flex-col gap-1 text-xs font-medium text-slate-600 dark:text-slate-300">
               Date
-              <input aria-label="Date" type="date" className={inputClass} value={date} onChange={(e) => setDate(e.target.value)} />
+              <input aria-label="Date" type="date" className={inputClass} value={date} onChange={(e) => pickDate(e.target.value)} />
             </label>
             <div className="flex flex-col gap-1 text-xs font-medium text-slate-600 dark:text-slate-300">
               Mood
@@ -76,11 +154,11 @@ export function MoodApp() {
                     key={option.value}
                     type="button"
                     role="radio"
-                    aria-checked={mood === option.value}
+                    aria-checked={form.mood === option.value}
                     aria-label={option.label}
-                    onClick={() => setMood(option.value)}
+                    onClick={() => patchForm({ mood: option.value })}
                     className={`grid h-10 w-10 place-items-center rounded-lg border text-xl transition ${
-                      mood === option.value
+                      form.mood === option.value
                         ? 'border-indigo-400 bg-indigo-50 dark:bg-indigo-950'
                         : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
                     }`}
@@ -97,10 +175,10 @@ export function MoodApp() {
               <button
                 key={tag}
                 type="button"
-                aria-pressed={tags.includes(tag)}
+                aria-pressed={form.tags.includes(tag)}
                 onClick={() => toggleTag(tag)}
                 className={`rounded-full border px-2.5 py-1 text-xs font-medium transition ${
-                  tags.includes(tag)
+                  form.tags.includes(tag)
                     ? 'border-indigo-300 bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400'
                     : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
                 }`}
@@ -117,8 +195,8 @@ export function MoodApp() {
               rows={2}
               placeholder="One thing per line"
               className={`${inputClass} resize-y`}
-              value={gratitude}
-              onChange={(e) => setGratitude(e.target.value)}
+              value={form.gratitude}
+              onChange={(e) => patchForm({ gratitude: e.target.value })}
             />
           </label>
           <label className="flex flex-col gap-1 text-xs font-medium text-slate-600 dark:text-slate-300">
@@ -127,8 +205,8 @@ export function MoodApp() {
               aria-label="Notes"
               rows={2}
               className={`${inputClass} resize-y`}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
+              value={form.note}
+              onChange={(e) => patchForm({ note: e.target.value })}
             />
           </label>
           <button
@@ -136,7 +214,7 @@ export function MoodApp() {
             onClick={submit}
             className="self-start rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-indigo-500"
           >
-            Save entry
+            {existing ? 'Update entry' : 'Save entry'}
           </button>
         </section>
 
@@ -193,9 +271,19 @@ export function MoodApp() {
                   ))}
                   <button
                     type="button"
+                    aria-label={`Edit ${entry.date}`}
+                    title="Edit"
+                    onClick={() => editEntry(entry)}
+                    className="ml-auto inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-indigo-600 dark:hover:text-indigo-400"
+                  >
+                    <Pencil size={14} />
+                  </button>
+                  <button
+                    type="button"
                     aria-label={`Delete ${entry.date}`}
-                    onClick={() => removeEntry(entry.id)}
-                    className="ml-auto inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500 hover:border-red-300 hover:bg-red-50 dark:hover:bg-red-950 hover:text-red-600 dark:hover:text-red-400"
+                    title="Delete"
+                    onClick={() => deleteEntry(entry)}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500 hover:border-red-300 hover:bg-red-50 dark:hover:bg-red-950 hover:text-red-600 dark:hover:text-red-400"
                   >
                     <Trash2 size={14} />
                   </button>

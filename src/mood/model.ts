@@ -39,6 +39,12 @@ export const dateKey = (date: Date): string => {
   return `${year}-${month}-${day}`
 }
 
+/** Local midnight for a YYYY-MM-DD key (`new Date('YYYY-MM-DD')` would be UTC). */
+export const parseDateKey = (key: string): Date => {
+  const [year, month, day] = key.split('-').map(Number)
+  return new Date(year || 1970, (month || 1) - 1, day || 1)
+}
+
 export const addDays = (date: Date, days: number): Date => {
   const next = new Date(date)
   next.setDate(next.getDate() + days)
@@ -47,6 +53,11 @@ export const addDays = (date: Date, days: number): Date => {
 
 export const sortByDateDesc = (entries: MoodEntry[]): MoodEntry[] =>
   [...entries].sort((a, b) => b.date.localeCompare(a.date))
+
+export const clampMood = (mood: number): number => Math.min(5, Math.max(1, Math.round(mood)))
+
+export const cleanGratitude = (lines: string[]): string[] =>
+  lines.map((item) => item.trim()).filter(Boolean)
 
 export const createEntry = (input: {
   date: string
@@ -57,11 +68,31 @@ export const createEntry = (input: {
 }): MoodEntry => ({
   id: Math.random().toString(36).slice(2, 11),
   date: input.date,
-  mood: Math.min(5, Math.max(1, Math.round(input.mood))),
+  mood: clampMood(input.mood),
   tags: input.tags ?? [],
-  gratitude: (input.gratitude ?? []).map((item) => item.trim()).filter(Boolean),
+  gratitude: cleanGratitude(input.gratitude ?? []),
   note: input.note?.trim() ?? '',
   createdAt: new Date().toISOString(),
+})
+
+/** What the journal form edits; gratitude is one item per line. */
+export interface MoodForm {
+  mood: number
+  tags: string[]
+  gratitude: string
+  note: string
+}
+
+export const formFromEntry = (entry?: MoodEntry): MoodForm =>
+  entry
+    ? { mood: entry.mood, tags: [...entry.tags], gratitude: entry.gratitude.join('\n'), note: entry.note }
+    : { mood: 4, tags: [], gratitude: '', note: '' }
+
+export const formToFields = (form: MoodForm) => ({
+  mood: form.mood,
+  tags: form.tags,
+  gratitude: form.gratitude.split('\n'),
+  note: form.note,
 })
 
 export interface MoodSummary {
@@ -73,7 +104,8 @@ export interface MoodSummary {
   streak: number
 }
 
-export function summarise(entries: MoodEntry[], today: Date = new Date()): MoodSummary | null {
+/** `today` may be a Date or a local YYYY-MM-DD key (as from `useToday`). */
+export function summarise(entries: MoodEntry[], today: Date | string = new Date()): MoodSummary | null {
   if (entries.length === 0) return null
   const distribution: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }
   let total = 0
@@ -84,7 +116,7 @@ export function summarise(entries: MoodEntry[], today: Date = new Date()): MoodS
     for (const tag of entry.tags) tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1)
   }
   const dates = new Set(entries.map((entry) => entry.date))
-  let cursor = new Date(today)
+  let cursor = typeof today === 'string' ? parseDateKey(today) : new Date(today)
   if (!dates.has(dateKey(cursor))) cursor = addDays(cursor, -1)
   let streak = 0
   while (dates.has(dateKey(cursor))) {

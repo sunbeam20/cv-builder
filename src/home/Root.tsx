@@ -14,6 +14,11 @@ import { BRAND } from './config'
 const PortfolioViewer = lazy(() => import('../portfolio/PortfolioViewer'))
 // Shares the Soundscapes chunk, so it only loads once that tool has been opened.
 const SoundMiniPlayer = lazy(() => import('./SoundMiniPlayer'))
+// AI settings open from any tool's "Improve" button, so the dialog lives here, not in one tool.
+const AiSettingsModal = lazy(() =>
+  import('../components/ui/AiSettingsModal').then((module) => ({ default: module.AiSettingsModal })),
+)
+const AI_TOOL_IDS = new Set(['cv-builder', 'cover-letter', 'linkedin-optimizer'])
 
 function Loading({ label }: { label: string }) {
   return (
@@ -46,6 +51,11 @@ function ActiveView({ view }: { view: View }) {
         <ToolView />
       </Suspense>
       <RelatedTools tool={view.tool} />
+      {AI_TOOL_IDS.has(view.tool.id) ? (
+        <Suspense fallback={null}>
+          <AiSettingsModal />
+        </Suspense>
+      ) : null}
     </>
   )
 }

@@ -1,3 +1,5 @@
+import { localDateKey } from '../lib/useToday'
+
 export interface LineItem {
   id: string
   description: string
@@ -39,12 +41,13 @@ export const emptyParty = (): Party => ({ name: '', email: '', address: '' })
 
 export const emptyItem = (): LineItem => ({ id: uid(), description: '', quantity: 1, unitPrice: 0 })
 
-const today = (): string => new Date().toISOString().slice(0, 10)
+/** Local calendar dates: UTC would be tomorrow in the evening in the Americas, yesterday early in Asia. */
+const today = (): string => localDateKey()
 
 const plusDays = (days: number): string => {
   const date = new Date()
   date.setDate(date.getDate() + days)
-  return date.toISOString().slice(0, 10)
+  return localDateKey(date)
 }
 
 export const nextInvoiceNumber = (existing: string[] = []): string => {
@@ -103,3 +106,25 @@ export const invoiceValid = (invoice: Invoice): boolean =>
   invoice.from.name.trim().length > 0 &&
   invoice.to.name.trim().length > 0 &&
   invoice.items.some((item) => item.description.trim() && item.quantity > 0)
+
+/** True for a fresh draft nobody has typed into yet, which is safe to replace. */
+export const isBlankInvoice = (invoice: Invoice): boolean =>
+  !invoice.to.name.trim() &&
+  !invoice.to.email.trim() &&
+  !invoice.to.address.trim() &&
+  !invoice.logo &&
+  !invoice.paymentDetails.trim() &&
+  invoice.items.every((item) => !item.description.trim() && !item.unitPrice)
+
+const canonical = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(canonical)
+  if (value && typeof value === 'object') {
+    const record = value as Record<string, unknown>
+    return Object.fromEntries(Object.keys(record).sort().map((key) => [key, canonical(record[key])]))
+  }
+  return value
+}
+
+/** Deep equality that ignores key order (saved copies can come back from storage reordered). */
+export const sameInvoice = (a: Invoice, b: Invoice): boolean =>
+  JSON.stringify(canonical(a)) === JSON.stringify(canonical(b))

@@ -1,17 +1,46 @@
-import { useState } from 'react'
-import { Copy, Download, Mail, Plus, Trash2, Upload } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Code, Copy, Download, Mail, Plus, Trash2, Upload } from 'lucide-react'
 import { ToolHeader } from '../components/ui/ToolHeader'
 import { toast } from '../lib/toast'
 import { downloadBlob } from '../lib/helpers'
-import { LAYOUTS, SOCIAL_PRESETS, emptySignature, signatureHtml, signatureText, signatureVCard, uid, type SignatureInput, type SignatureLayout } from './model'
+import { downscaleImage } from '../lib/image'
+import { copyRichText } from './clipboard'
+import {
+  LAYOUTS,
+  MAX_PHOTO_LENGTH,
+  PHOTO_EDGE,
+  SOCIAL_PRESETS,
+  loadSignature,
+  saveSignature,
+  signatureHtml,
+  signatureText,
+  signatureVCard,
+  uid,
+  type SignatureInput,
+  type SignatureLayout,
+} from './model'
 
 const inputClass =
   'w-full rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-2 text-sm text-slate-700 dark:text-slate-200 outline-none focus:border-indigo-500'
 
 export function SignatureApp() {
-  const [input, setInput] = useState<SignatureInput>(emptySignature)
+  const [input, setInput] = useState<SignatureInput>(loadSignature)
   const patch = (updater: Partial<SignatureInput>) => setInput((prev) => ({ ...prev, ...updater }))
   const html = signatureHtml(input)
+
+  // Warn once when saving starts failing, not on every keystroke.
+  const saved = useRef(true)
+  useEffect(() => {
+    const ok = saveSignature(input)
+    if (!ok && saved.current) {
+      toast.error('Couldn’t save your signature', {
+        description: 'This browser’s storage is full or blocked, so changes won’t survive a reload.',
+        key: 'signature-save',
+        duration: 8000,
+      })
+    }
+    saved.current = ok
+  }, [input])
 
   const copy = async (value: string, message: string) => {
     try {
@@ -22,15 +51,31 @@ export function SignatureApp() {
     }
   }
 
+  const copySignature = async () => {
+    try {
+      const result = await copyRichText(html, signatureText(input))
+      if (result === 'rich') {
+        toast.success('Signature copied', { description: 'Paste it into your mail app’s signature settings.' })
+      } else {
+        toast.info('Copied as plain text', {
+          description: 'This browser can’t copy formatted text. Try another browser, or “Copy HTML source” if your mail app accepts HTML.',
+          duration: 8000,
+        })
+      }
+    } catch {
+      toast.error('Clipboard unavailable', { description: 'Select the preview and copy it with Ctrl+C (⌘C on a Mac).' })
+    }
+  }
+
   const onPickPhoto = (file: File) => {
     if (!file.type.startsWith('image/')) {
       toast.error('Please choose an image file')
       return
     }
-    const reader = new FileReader()
-    reader.onload = () => patch({ photo: String(reader.result) })
-    reader.onerror = () => toast.error('Couldn’t read that image')
-    reader.readAsDataURL(file)
+    // Small enough to store and to keep the copied signature light.
+    downscaleImage(file, { maxEdge: PHOTO_EDGE, maxLength: MAX_PHOTO_LENGTH })
+      .then((photo) => patch({ photo }))
+      .catch(() => toast.error('Couldn’t read that image', { description: 'Try a JPEG or PNG file.' }))
   }
 
   return (
@@ -161,10 +206,17 @@ export function SignatureApp() {
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => copy(html, 'HTML copied')}
+              onClick={copySignature}
               className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-500"
             >
-              <Copy size={15} /> Copy HTML
+              <Copy size={15} /> Copy signature
+            </button>
+            <button
+              type="button"
+              onClick={() => copy(html, 'HTML source copied')}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+            >
+              <Code size={15} /> Copy HTML source
             </button>
             <button
               type="button"
@@ -181,6 +233,11 @@ export function SignatureApp() {
               <Download size={15} /> Download vCard
             </button>
           </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Paste the copied signature into <strong className="font-medium text-slate-600 dark:text-slate-300">Gmail</strong>: Settings → See all
+            settings → Signature, or <strong className="font-medium text-slate-600 dark:text-slate-300">Outlook</strong>: Settings → Mail → Compose
+            and reply.
+          </p>
           <details className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 text-xs text-slate-500 dark:text-slate-400 shadow-sm">
             <summary className="cursor-pointer font-medium text-slate-600 dark:text-slate-300">HTML source</summary>
             <pre className="mt-2 overflow-x-auto whitespace-pre-wrap break-all font-mono text-[11px]">{html}</pre>

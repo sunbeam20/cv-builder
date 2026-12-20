@@ -1,14 +1,16 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { immer } from 'zustand/middleware/immer'
-import { emptyLetter, emptySender, type CoverLetter, type Sender } from './model'
+import { emptyLetter, emptySender, prefillSender, type CoverLetter, type Sender } from './model'
 
 export const STORAGE_KEY = 'cover-letter-v1'
 
 interface CoverState {
   letters: CoverLetter[]
+  /** Who signed the most recently edited letter; new letters start from it. */
   sender: Sender
-  addLetter: () => string
+  /** `fallbackSender` (the CV Builder profile) is used when no letter has a sender yet. */
+  addLetter: (fallbackSender?: Sender) => string
   updateLetter: (id: string, patch: Partial<CoverLetter>) => void
   removeLetter: (id: string) => void
   setSender: (patch: Partial<Sender>) => void
@@ -16,12 +18,13 @@ interface CoverState {
 
 export const useCoverStore = create<CoverState>()(
   persist(
-    immer((set) => ({
+    immer((set, get) => ({
       letters: [emptyLetter()],
       sender: emptySender(),
 
-      addLetter: () => {
-        const letter = emptyLetter()
+      addLetter: (fallbackSender) => {
+        const { letters, sender } = get()
+        const letter = { ...emptyLetter(), sender: prefillSender(letters, sender, fallbackSender) }
         set((state) => {
           state.letters.unshift(letter)
         })
@@ -34,6 +37,7 @@ export const useCoverStore = create<CoverState>()(
           if (!letter) return
           Object.assign(letter, patch)
           letter.updatedAt = new Date().toISOString()
+          if (patch.sender) state.sender = { ...patch.sender, links: [...patch.sender.links] }
         }),
 
       removeLetter: (id) =>

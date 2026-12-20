@@ -32,39 +32,58 @@ export interface Settlement {
 
 const round = (value: number): number => Math.round(value * 100) / 100
 
-function sharesFor(expense: Expense, participants: string[]): Map<string, number> {
-  const result = new Map<string, number>()
-  if (participants.length === 0) return result
+/** Money as whole cents, so splits can be shared out without rounding drift. */
+export const toCents = (value: number): number => Math.round((Number.isFinite(value) ? value : 0) * 100)
+
+/**
+ * Share `total` whole units (e.g. cents) out in proportion to `weights` so the parts
+ * add up to exactly `total`. Largest remainder method: leftover units go to the
+ * biggest fractional parts, ties to the earlier entry, so the result is deterministic.
+ * With no positive weight the total is shared evenly.
+ */
+export function apportion(total: number, weights: number[]): number[] {
+  if (weights.length === 0) return []
+  const clean = weights.map((weight) => (Number.isFinite(weight) && weight > 0 ? weight : 0))
+  const sum = clean.reduce((acc, weight) => acc + weight, 0)
+  const basis = sum > 0 ? clean : clean.map(() => 1)
+  const basisSum = sum > 0 ? sum : basis.length
+  const exact = basis.map((weight) => (total * weight) / basisSum)
+  const parts = exact.map((value) => Math.floor(value))
+  let left = total - parts.reduce((acc, part) => acc + part, 0)
+  const byRemainder = exact
+    .map((value, index) => ({ index, remainder: value - parts[index]! }))
+    .sort((a, b) => b.remainder - a.remainder || a.index - b.index)
+  for (const { index } of byRemainder) {
+    if (left <= 0) break
+    parts[index]! += 1
+    left -= 1
+  }
+  return parts
+}
+
+function weightsFor(expense: Expense, participants: string[]): number[] {
   const { mode, values } = expense.split
+  if (mode === 'even') return participants.map(() => 1)
+  return participants.map((id) => values[id] ?? 0)
+}
 
-  if (mode === 'percent') {
-    for (const id of participants) result.set(id, (expense.amount * (values[id] ?? 0)) / 100)
-    return result
-  }
-
-  if (mode === 'exact') {
-    for (const id of participants) result.set(id, values[id] ?? 0)
-    return result
-  }
-
-  if (mode === 'shares') {
-    const total = participants.reduce((sum, id) => sum + (values[id] ?? 0), 0)
-    if (total > 0) {
-      for (const id of participants) result.set(id, (expense.amount * (values[id] ?? 0)) / total)
-      return result
-    }
-  }
-
-  const evenShare = expense.amount / participants.length
-  for (const id of participants) result.set(id, evenShare)
-  return result
+/**
+ * Each participant's share in cents. Shares always add up to the expense exactly; if
+ * someone has left the group, their part is spread over the rest in proportion.
+ */
+function centShares(expense: Expense, participants: string[]): Map<string, number> {
+  const cents = apportion(toCents(expense.amount), weightsFor(expense, participants))
+  return new Map(participants.map((id, index) => [id, cents[index] ?? 0]))
 }
 
 export function shareFor(expense: Expense, personId: string): number {
   if (!expense.participants.includes(personId)) return 0
-  const shares = sharesFor(expense, expense.participants)
-  return round(shares.get(personId) ?? 0)
+  return (centShares(expense, expense.participants).get(personId) ?? 0) / 100
 }
+
+/** Whether removing this person removes the expense too: they paid it, or it was only theirs. */
+export const expenseGoesWith = (expense: Expense, personId: string): boolean =>
+  expense.payerId === personId || expense.participants.every((id) => id === personId)
 
 export function validateSplit(expense: Expense): string | null {
   const { mode, values } = expense.split
@@ -89,24 +108,34 @@ export function validateSplit(expense: Expense): string | null {
   return null
 }
 
-/** Net balance per person. Positive means they are owed money. */
+/** Net balance per person. Positive means they are owed money. Balances always sum to zero. */
 export function computeBalances(people: Person[], expenses: Expense[]): Balance[] {
   const net = new Map<string, number>(people.map((person) => [person.id, 0]))
 
   for (const expense of expenses) {
+    // An expense whose payer has left the group can't be settled with anyone, so skip it
+    // rather than leave debts owed to nobody.
+    if (!net.has(expense.payerId)) continue
     const participants = expense.participants.filter((id) => net.has(id))
     if (participants.length === 0) continue
-    const shares = sharesFor(expense, participants)
-    if (net.has(expense.payerId)) net.set(expense.payerId, (net.get(expense.payerId) ?? 0) + expense.amount)
+    const shares = centShares(expense, participants)
+    net.set(expense.payerId, (net.get(expense.payerId) ?? 0) + toCents(expense.amount))
     for (const id of participants) net.set(id, (net.get(id) ?? 0) - (shares.get(id) ?? 0))
   }
 
-  return people.map((person) => ({ personId: person.id, name: person.name, net: round(net.get(person.id) ?? 0) }))
+  return people.map((person) => ({ personId: person.id, name: person.name, net: (net.get(person.id) ?? 0) / 100 }))
 }
 
+/** Fewest transfers that settle every balance; worked in cents so they add up exactly. */
 export function simplifyDebts(balances: Balance[]): Settlement[] {
-  const creditors = balances.filter((b) => b.net > 0.009).map((b) => ({ ...b })).sort((a, b) => b.net - a.net)
-  const debtors = balances.filter((b) => b.net < -0.009).map((b) => ({ ...b, net: -b.net })).sort((a, b) => b.net - a.net)
+  const creditors = balances
+    .map((b) => ({ name: b.name, cents: toCents(b.net) }))
+    .filter((b) => b.cents > 0)
+    .sort((a, b) => b.cents - a.cents)
+  const debtors = balances
+    .map((b) => ({ name: b.name, cents: -toCents(b.net) }))
+    .filter((b) => b.cents > 0)
+    .sort((a, b) => b.cents - a.cents)
 
   const settlements: Settlement[] = []
   let i = 0
@@ -114,14 +143,12 @@ export function simplifyDebts(balances: Balance[]): Settlement[] {
   while (i < creditors.length && j < debtors.length) {
     const creditor = creditors[i]!
     const debtor = debtors[j]!
-    const amount = Math.min(creditor.net, debtor.net)
-    if (amount > 0.009) {
-      settlements.push({ from: debtor.name, to: creditor.name, amount: round(amount) })
-    }
-    creditor.net -= amount
-    debtor.net -= amount
-    if (creditor.net <= 0.009) i += 1
-    if (debtor.net <= 0.009) j += 1
+    const cents = Math.min(creditor.cents, debtor.cents)
+    if (cents > 0) settlements.push({ from: debtor.name, to: creditor.name, amount: cents / 100 })
+    creditor.cents -= cents
+    debtor.cents -= cents
+    if (creditor.cents <= 0) i += 1
+    if (debtor.cents <= 0) j += 1
   }
   return settlements
 }

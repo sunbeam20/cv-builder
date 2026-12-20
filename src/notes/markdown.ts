@@ -16,7 +16,9 @@ export function safeUrl(url: string): string {
   return ''
 }
 
-const CODE_TOKEN = /\u0000(\d+)\u0000/g
+/** Code spans are parked behind a private-use character so inline formatting skips them. */
+const CODE_MARK = '\uE000'
+const CODE_TOKEN = /\uE000(\d+)\uE000/g
 
 /** Inline formatting: code spans, images, links, bold, italic, strikethrough. */
 export function renderInline(text: string): string {
@@ -24,7 +26,7 @@ export function renderInline(text: string): string {
   let out = escapeHtml(text)
   out = out.replace(/`([^`]+)`/g, (_match, code: string) => {
     codes.push(`<code>${code}</code>`)
-    return `\u0000${codes.length - 1}\u0000`
+    return `${CODE_MARK}${codes.length - 1}${CODE_MARK}`
   })
   out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_match, alt: string, url: string) => {
     const safe = safeUrl(url)

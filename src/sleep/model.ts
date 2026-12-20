@@ -101,6 +101,21 @@ export function summarise(entries: SleepEntry[]): SleepSummary | null {
   }
 }
 
+export const clampQuality = (quality: number): number => Math.min(5, Math.max(1, Math.round(quality)))
+
+/** What the log form edits. */
+export interface SleepForm {
+  bed: string
+  wake: string
+  quality: number
+  note: string
+}
+
+export const formFromEntry = (entry?: SleepEntry): SleepForm =>
+  entry
+    ? { bed: entry.bed, wake: entry.wake, quality: entry.quality, note: entry.note }
+    : { bed: '23:00', wake: '07:00', quality: 4, note: '' }
+
 export const createEntry = (input: {
   date: string
   bed: string
@@ -112,7 +127,7 @@ export const createEntry = (input: {
   date: input.date,
   bed: input.bed.trim(),
   wake: input.wake.trim(),
-  quality: Math.min(5, Math.max(1, Math.round(input.quality))),
+  quality: clampQuality(input.quality),
   note: input.note?.trim() ?? '',
   createdAt: new Date().toISOString(),
 })

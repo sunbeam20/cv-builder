@@ -1,6 +1,7 @@
 import type { Application, ApplicationStatus } from '../types'
 import { APPLICATION_STATUSES, STATUS_LABELS } from '../lib/applications'
 import { uid } from '../lib/helpers'
+import { localDateKey } from '../lib/useToday'
 
 /* ------------------------------------------------------------------ dates */
 
@@ -20,9 +21,18 @@ export function daysBetween(from: Date, to: Date): number {
   return Math.round((startOfDay(to).getTime() - startOfDay(from).getTime()) / 86_400_000)
 }
 
+/**
+ * When the application was sent: its `date`, else when its history first left the
+ * wishlist (records created before dates were stamped), else when it was created.
+ */
 export function appliedDate(app: Application): Date | null {
   const parsed = parseDateOnly(app.date)
   if (parsed) return parsed
+  const left = app.history.find((event) => event.status !== 'wishlist')
+  if (left) {
+    const d = new Date(left.at)
+    if (!Number.isNaN(d.getTime())) return d
+  }
   if (app.createdAt) {
     const d = new Date(app.createdAt)
     if (!Number.isNaN(d.getTime())) return d
@@ -67,6 +77,25 @@ export function relativeTime(value: string, now: Date = new Date()): string {
   }
   const years = Math.round(diff / 365)
   return `${years} year${years === 1 ? '' : 's'} ago`
+}
+
+/**
+ * Stamp today's local date on an application leaving the wishlist without a date,
+ * so the goal and weekly counts see it as sent today. `previous` is its status
+ * before the change (null for a new record).
+ */
+export function withAppliedDate<T extends Pick<Application, 'status' | 'date'>>(
+  app: T,
+  previous: ApplicationStatus | null,
+  today: string = localDateKey(),
+): T {
+  const leavingWishlist = (previous === null || previous === 'wishlist') && app.status !== 'wishlist'
+  return leavingWishlist && !app.date.trim() ? { ...app, date: today } : app
+}
+
+/** Sent applications that still count towards pace: not wishlist, not archived. */
+export function isSubmitted(app: Application): boolean {
+  return !app.archived && app.status !== 'wishlist'
 }
 
 /* --------------------------------------------------------------- priority */
@@ -326,18 +355,19 @@ export interface JobStats {
 export function computeStats(apps: Application[], now: Date = new Date()): JobStats {
   const live = apps.filter((app) => !app.archived)
   const counts = countByStatus(live)
-  const submitted = live.filter((app) => app.status !== 'wishlist')
+  const submitted = live.filter(isSubmitted)
   const responses = submitted.filter(
     (app) => app.status === 'interview' || app.status === 'offer' || app.status === 'rejected',
   )
   const interviews = submitted.filter((app) => app.status === 'interview' || app.status === 'offer')
   const offers = live.filter((app) => app.status === 'offer')
   const pct = (n: number, d: number): number => (d === 0 ? 0 : Math.round((n / d) * 100))
+  /** Sent within the last `days` days, counting today as day one. */
   const within = (app: Application, days: number): boolean => {
     const date = appliedDate(app)
     if (!date) return false
     const diff = daysBetween(date, now)
-    return diff >= 0 && diff <= days
+    return diff >= 0 && diff < days
   }
 
   return {
@@ -354,8 +384,8 @@ export function computeStats(apps: Application[], now: Date = new Date()): JobSt
     responseRate: pct(responses.length, submitted.length),
     interviewRate: pct(interviews.length, submitted.length),
     offerRate: pct(offers.length, submitted.length),
-    thisWeek: live.filter((app) => within(app, 7)).length,
-    thisMonth: live.filter((app) => within(app, 30)).length,
+    thisWeek: submitted.filter((app) => within(app, 7)).length,
+    thisMonth: submitted.filter((app) => within(app, 30)).length,
     followUpsDue: live.filter((app) => {
       const info = followUpInfo(app, now)
       return info.state === 'overdue' || info.state === 'today'
@@ -364,11 +394,15 @@ export function computeStats(apps: Application[], now: Date = new Date()): JobSt
   }
 }
 
-/** Applications applied per week, oldest bucket first; last bucket is this week. */
+/**
+ * Applications sent per week (wishlist and archived left out), oldest bucket
+ * first; the last bucket is the 7 days ending today.
+ */
 export function activityByWeek(apps: Application[], weeks = 12, now: Date = new Date()): number[] {
   const end = startOfDay(now)
   const buckets = new Array<number>(weeks).fill(0)
   for (const app of apps) {
+    if (!isSubmitted(app)) continue
     const date = appliedDate(app)
     if (!date) continue
     const diff = daysBetween(date, end)

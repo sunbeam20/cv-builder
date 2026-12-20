@@ -11,6 +11,7 @@ interface OfferState {
   addOffer: () => void
   updateOffer: (id: string, patch: Partial<Offer>) => void
   removeOffer: (id: string) => void
+  restoreOffer: (offer: Offer, index: number) => void
   setCurrency: (currency: string) => void
 }
 
@@ -35,6 +36,12 @@ export const useOfferStore = create<OfferState>()(
         set((state) => {
           const index = state.offers.findIndex((item) => item.id === id)
           if (index !== -1) state.offers.splice(index, 1)
+        }),
+
+      restoreOffer: (offer, index) =>
+        set((state) => {
+          if (state.offers.some((item) => item.id === offer.id)) return
+          state.offers.splice(Math.max(0, Math.min(index, state.offers.length)), 0, offer)
         }),
 
       setCurrency: (currency) =>

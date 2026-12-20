@@ -5,6 +5,7 @@ import { Toaster } from '../components/ui/Toaster'
 import { useJobsStore } from './store'
 import { useToastStore } from '../lib/toast'
 import { emptyApplication } from '../lib/applications'
+import { localDateKey } from '../lib/useToday'
 import type { Application } from '../types'
 
 const base = (overrides: Partial<Application> = {}): Application => ({
@@ -205,6 +206,87 @@ describe('JobTrackerApp', () => {
     render(<JobTrackerApp />)
     fireEvent.change(screen.getByLabelText('Application goal'), { target: { value: '25' } })
     expect(useJobsStore.getState().goal).toBe(25)
+  })
+
+  it('does not count wishlist saves towards the 30-day goal', () => {
+    useJobsStore
+      .getState()
+      .setApplications(
+        Array.from({ length: 10 }, (_, i) =>
+          base({ id: `w${i}`, company: `Saved ${i}`, status: 'wishlist', date: localDateKey() }),
+        ),
+      )
+    render(<JobTrackerApp />)
+    expect(screen.queryByText(/Goal reached/)).not.toBeInTheDocument()
+    expect(screen.getByText('10 more to reach your goal')).toBeInTheDocument()
+  })
+
+  it('sets the applied date when the form moves a job out of the wishlist', () => {
+    useJobsStore.getState().setApplications([base({ status: 'wishlist' })])
+    render(<JobTrackerApp />)
+
+    fireEvent.click(screen.getByLabelText('Edit Globex'))
+    const dialog = screen.getByRole('dialog', { name: 'Edit application' })
+    fireEvent.change(within(dialog).getByLabelText('Status'), { target: { value: 'applied' } })
+    expect(within(dialog).getByLabelText('Date')).toHaveValue(localDateKey())
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }))
+
+    const [saved] = useJobsStore.getState().applications
+    expect(saved.status).toBe('applied')
+    expect(saved.date).toBe(localDateKey())
+    expect(screen.getByText('9 more to reach your goal')).toBeInTheDocument()
+  })
+
+  it('ignores the single-key shortcuts while the form is open', () => {
+    useJobsStore.getState().setApplications([base()])
+    render(<JobTrackerApp />)
+
+    fireEvent.click(screen.getByLabelText('Edit Globex'))
+    const dialog = screen.getByRole('dialog', { name: 'Edit application' })
+    fireEvent.change(within(dialog).getByLabelText('Company'), { target: { value: 'Globex Corp' } })
+    for (const key of ['n', 'b', 'k']) fireEvent.keyDown(dialog, { key })
+
+    expect(screen.getByRole('dialog', { name: 'Edit application' })).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('Company')).toHaveValue('Globex Corp')
+    expect(screen.queryByLabelText('Drag Globex')).not.toBeInTheDocument()
+  })
+
+  it('asks before discarding unsaved changes from the backdrop, Escape, or Cancel', () => {
+    render(<JobTrackerApp />)
+    fireEvent.click(screen.getByRole('button', { name: 'New' }))
+    const dialog = screen.getByRole('dialog', { name: 'Add application' })
+    fireEvent.change(within(dialog).getByLabelText('Company'), { target: { value: 'Acme' } })
+
+    fireEvent.click(dialog)
+    expect(within(dialog).getByText('Discard changes?')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Keep editing' })).toHaveFocus()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Keep editing' }))
+    expect(within(dialog).queryByText('Discard changes?')).not.toBeInTheDocument()
+    expect(within(dialog).getByLabelText('Company')).toHaveValue('Acme')
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(within(dialog).getByText('Discard changes?')).toBeInTheDocument()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(within(dialog).queryByText('Discard changes?')).not.toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Add application' })).toBeInTheDocument()
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Discard' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(useJobsStore.getState().applications).toHaveLength(0)
+  })
+
+  it('closes an unchanged form straight away', () => {
+    useJobsStore.getState().setApplications([base()])
+    render(<JobTrackerApp />)
+
+    fireEvent.click(screen.getByLabelText('Edit Globex'))
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'New' }))
+    fireEvent.click(screen.getByRole('dialog', { name: 'Add application' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('shows an empty state when there are no applications', () => {

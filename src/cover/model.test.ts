@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { emptyLetter, fillTemplate, letterTitle, letterWordCount, renderLetter, sortLetters } from './model'
+import {
+  emptyLetter,
+  emptySender,
+  fillTemplate,
+  letterIsBlank,
+  letterTitle,
+  letterWordCount,
+  prefillSender,
+  renderLetter,
+  senderFromProfile,
+  senderHasContent,
+  sortLetters,
+} from './model'
+import { sampleResume } from '../lib/sampleData'
 
 const letter = () => ({
   ...emptyLetter(),
@@ -56,5 +69,48 @@ describe('letterTitle / wordCount / sortLetters', () => {
     const a = { ...letter(), id: 'a', updatedAt: '2026-01-01T00:00:00.000Z' }
     const b = { ...letter(), id: 'b', updatedAt: '2026-02-01T00:00:00.000Z' }
     expect(sortLetters([a, b]).map((item) => item.id)).toEqual(['b', 'a'])
+  })
+})
+
+describe('sender prefill', () => {
+  const signed = (name: string, updatedAt: string) => ({
+    ...emptyLetter(),
+    sender: { ...emptySender(), name, email: `${name.toLowerCase()}@mail.com` },
+    updatedAt,
+  })
+  const profile = { ...sampleResume().profile, fullName: 'Jordan Avery', email: 'jordan@cv.com' }
+
+  it('maps the CV profile to a sender', () => {
+    expect(senderFromProfile(profile)).toEqual({
+      name: 'Jordan Avery',
+      email: 'jordan@cv.com',
+      phone: profile.phone,
+      location: profile.location,
+      links: [],
+    })
+  })
+
+  it('prefers the shared last sender, then the newest signed letter, then the CV', () => {
+    const letters = [signed('Old', '2026-01-01T00:00:00.000Z'), signed('New', '2026-02-01T00:00:00.000Z')]
+    const cv = senderFromProfile(profile)
+    expect(prefillSender(letters, { ...emptySender(), name: 'Shared' }, cv).name).toBe('Shared')
+    expect(prefillSender(letters, emptySender(), cv).name).toBe('New')
+    expect(prefillSender([emptyLetter()], emptySender(), cv).name).toBe('Jordan Avery')
+    expect(prefillSender([emptyLetter()], emptySender())).toEqual(emptySender())
+  })
+
+  it('returns a copy, not the stored sender', () => {
+    const shared = { ...emptySender(), name: 'Shared', links: ['site.dev'] }
+    const next = prefillSender([], shared)
+    expect(next).toEqual(shared)
+    expect(next).not.toBe(shared)
+    expect(next.links).not.toBe(shared.links)
+  })
+
+  it('treats a letter as blank until something is written or signed', () => {
+    expect(letterIsBlank(emptyLetter())).toBe(true)
+    expect(letterIsBlank({ ...emptyLetter(), body: 'Hi' })).toBe(false)
+    expect(letterIsBlank({ ...emptyLetter(), sender: { ...emptySender(), phone: '123' } })).toBe(false)
+    expect(senderHasContent(emptySender())).toBe(false)
   })
 })

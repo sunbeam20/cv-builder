@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest'
-import { act, render, screen } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { Toaster } from './Toaster'
 import { toast, useToastStore } from '../../lib/toast'
 
@@ -8,6 +8,23 @@ beforeEach(() => {
 })
 
 describe('Toaster', () => {
+  it('closes a toast once its action runs, so Undo applies only once', () => {
+    const undo = vi.fn()
+    render(<Toaster />)
+    act(() => {
+      useToastStore.getState().push({
+        message: 'Removed Acme',
+        variant: 'info',
+        duration: 6000,
+        actions: [{ label: 'Undo', primary: true, onClick: undo }],
+      })
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(undo).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
+    expect(useToastStore.getState().toasts).toHaveLength(0)
+  })
+
   it('renders notifications pushed through the toast helper', () => {
     render(<Toaster />)
     act(() => {

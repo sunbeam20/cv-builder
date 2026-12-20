@@ -57,10 +57,14 @@ export async function extractPdfText(data: ArrayBuffer): Promise<string> {
     for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber += 1) {
       const page = await doc.getPage(pageNumber)
       const content = await page.getTextContent()
-      const line = content.items
-        .map((item) => ('str' in item ? item.str : ''))
-        .join(' ')
-      pages.push(line)
+      // Keep the PDF's own line breaks: headings, the name line and bullets are scored per line.
+      let text = ''
+      for (const item of content.items) {
+        if (!('str' in item)) continue
+        text += item.str
+        text += item.hasEOL ? '\n' : ' '
+      }
+      pages.push(text.replace(/[ \t]+\n/g, '\n').replace(/ {2,}/g, ' ').trim())
     }
     return pages.join('\n\n')
   } finally {

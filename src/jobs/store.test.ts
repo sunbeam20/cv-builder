@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useJobsStore } from './store'
 import { emptyApplication } from '../lib/applications'
+import { localDateKey } from '../lib/useToday'
 
 const get = () => useJobsStore.getState()
 
@@ -66,6 +67,24 @@ describe('jobsStore', () => {
     const length = moved.history.length
     get().moveApplication(app.id, 'applied')
     expect(get().applications[0].history).toHaveLength(length)
+  })
+
+  it('stamps today as the applied date when an undated job leaves the wishlist', () => {
+    const app = { ...emptyApplication(), company: 'Acme' }
+    get().addApplication(app)
+    get().moveApplication(app.id, 'applied')
+    expect(get().applications[0].date).toBe(localDateKey())
+  })
+
+  it('keeps an existing applied date and does not stamp later moves', () => {
+    const dated = { ...emptyApplication(), company: 'Dated', date: '2023-05-01' }
+    const legacy = { ...emptyApplication(), company: 'Legacy', status: 'applied' as const }
+    get().setApplications([dated, legacy])
+    get().moveApplication(dated.id, 'applied')
+    get().moveApplication(legacy.id, 'interview')
+    const [first, second] = get().applications
+    expect(first.date).toBe('2023-05-01')
+    expect(second.date).toBe('')
   })
 
   it('logs a note onto the timeline and ignores blank notes', () => {

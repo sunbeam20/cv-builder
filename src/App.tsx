@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Eye, PencilLine } from 'lucide-react'
 import { Toolbar } from './components/Toolbar'
-import { AiSettingsModal } from './components/ui/AiSettingsModal'
 import { DesignPanel } from './components/ui/DesignPanel'
 import { EditorPanel } from './components/editor/EditorPanel'
 import { ResumePreview } from './preview/ResumePreview'
@@ -91,7 +90,6 @@ export default function App() {
             </div>
           </div>
       </main>
-      <AiSettingsModal />
       <DesignPanel />
     </div>
   )

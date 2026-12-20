@@ -41,7 +41,11 @@ function ToastItem({ toast }: { toast: ToastRecord }) {
                 key={action.label}
                 type="button"
                 autoFocus={action.primary && toast.duration === 0}
-                onClick={action.onClick}
+                onClick={() => {
+                  // Every action closes its toast, so Undo can't be applied twice.
+                  action.onClick?.()
+                  dismiss(toast.id)
+                }}
                 className={
                   action.primary
                     ? 'rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700'

@@ -2,36 +2,46 @@ import { useMemo, useState } from 'react'
 import { Flame, Plus, Repeat, Snowflake, Trash2, Trophy } from 'lucide-react'
 import { ToolHeader } from '../components/ui/ToolHeader'
 import { toast } from '../lib/toast'
+import { useToday } from '../lib/useToday'
 import { useHabitsStore } from './store'
 import {
   COLOR_STYLES,
   HABIT_COLORS,
-  bestStreak,
-  currentStreak,
+  WEEKDAY_LABELS,
+  calendarWeeks,
   dateKey,
-  recentDays,
-  startOfDay,
+  describeStreak,
+  formatStreak,
+  habitBestStreak,
+  habitStreak,
+  parseKey,
+  streakDays,
   weeklyStats,
   type Habit,
   type HabitColor,
+  type Streak,
 } from './model'
 
 const EMOJI_PRESETS = ['✅', '💧', '🏃', '📚', '🧘', '🥗', '😴', '✍️', '🎸', '🧹', '💊', '🚭']
 const selectClass =
   'rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-2 text-sm text-slate-700 dark:text-slate-200 outline-none focus:border-indigo-500'
 
-function HabitCard({ habit }: { habit: Habit }) {
+const HEATMAP_WEEKS = 5
+
+function HabitCard({ habit, today }: { habit: Habit; today: string }) {
   const toggleDone = useHabitsStore((s) => s.toggleDone)
   const toggleFreeze = useHabitsStore((s) => s.toggleFreeze)
   const removeHabit = useHabitsStore((s) => s.removeHabit)
   const updateHabit = useHabitsStore((s) => s.updateHabit)
 
-  const week = useMemo(() => weeklyStats(habit), [habit])
-  const heat = useMemo(() => recentDays(habit, 35), [habit])
-  const streak = currentStreak(habit)
-  const best = bestStreak(habit)
+  // `today` rolls over at midnight, so the week, heatmap and streak move on with it.
+  const todayDate = useMemo(() => parseKey(today), [today])
+  const week = useMemo(() => weeklyStats(habit, todayDate), [habit, todayDate])
+  const heat = useMemo(() => calendarWeeks(habit, HEATMAP_WEEKS, todayDate), [habit, todayDate])
+  const streak = useMemo(() => habitStreak(habit, todayDate), [habit, todayDate])
+  const best = useMemo(() => habitBestStreak(habit), [habit])
   const style = COLOR_STYLES[habit.color]
-  const todayKey = dateKey(startOfDay(new Date()))
+  const frozenToday = Boolean(habit.frozen[today])
 
   const onDelete = () => {
     toast.confirm({
@@ -64,9 +74,17 @@ function HabitCard({ habit }: { habit: Habit }) {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <span className={`inline-flex items-center gap-1 rounded-full bg-slate-50 dark:bg-slate-800 px-2 py-1 text-xs font-semibold ${style.text}`}>
+          <span
+            title={
+              streak.unit === 'day'
+                ? `Current streak: ${describeStreak(streak)}`
+                : `Current streak: ${describeStreak(streak)} meeting ${habit.targetPerWeek}×/week`
+            }
+            aria-label={`Current streak ${describeStreak(streak)}`}
+            className={`inline-flex items-center gap-1 rounded-full bg-slate-50 dark:bg-slate-800 px-2 py-1 text-xs font-semibold ${style.text}`}
+          >
             <Flame size={13} />
-            {streak}
+            {formatStreak(streak)}
           </span>
           <button
             type="button"
@@ -107,27 +125,55 @@ function HabitCard({ habit }: { habit: Habit }) {
       <div className="mt-3 flex items-center gap-2">
         <button
           type="button"
-          onClick={() => toggleFreeze(habit.id, todayKey)}
-          className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800"
+          aria-pressed={frozenToday}
+          // The date is read at the tap, so a page left open overnight freezes the real today.
+          onClick={() => toggleFreeze(habit.id, dateKey(new Date()))}
+          className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[11px] font-medium ${
+            frozenToday
+              ? 'border-sky-200 bg-sky-50 dark:bg-sky-950 text-sky-600 dark:text-sky-400'
+              : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
+          }`}
         >
           <Snowflake size={13} />
           Freeze today
         </button>
-        <div className="ml-auto flex items-center gap-0.5" aria-label={`${habit.name} last 5 weeks`}>
+        <span
+          title={`Best streak: ${describeStreak(best)}`}
+          className="ml-auto inline-flex items-center gap-1 text-[11px] text-slate-400 dark:text-slate-500"
+        >
+          <Trophy size={12} />
+          best {formatStreak(best)}
+        </span>
+      </div>
+
+      <div className="mt-3">
+        <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500">
+          Last {HEATMAP_WEEKS} weeks
+        </p>
+        <div className="mt-1 grid w-fit grid-cols-7 gap-1" aria-hidden="true">
+          {WEEKDAY_LABELS.map((label, index) => (
+            <span key={index} className="w-4 text-center text-[9px] text-slate-400 dark:text-slate-500">
+              {label}
+            </span>
+          ))}
+        </div>
+        <div className="mt-0.5 grid w-fit grid-cols-7 gap-1" aria-label={`${habit.name} last ${HEATMAP_WEEKS} weeks`}>
           {heat.map((day) => (
             <span
               key={day.key}
-              title={day.key}
-              className={`h-3.5 w-3.5 rounded-sm ${
-                day.done ? style.bg : day.frozen ? 'bg-sky-200' : 'bg-slate-100 dark:bg-slate-800'
-              }`}
+              title={`${day.key}${day.done ? ' · done' : day.frozen ? ' · frozen' : ''}`}
+              className={`h-4 w-4 rounded-sm ${
+                day.future
+                  ? 'border border-dashed border-slate-200 dark:border-slate-700'
+                  : day.done
+                    ? style.bg
+                    : day.frozen
+                      ? 'bg-sky-200 dark:bg-sky-800'
+                      : 'bg-slate-100 dark:bg-slate-800'
+              } ${day.today ? 'ring-1 ring-slate-400 dark:ring-slate-500 ring-offset-1 ring-offset-white dark:ring-offset-slate-900' : ''}`}
             />
           ))}
         </div>
-        <span className="inline-flex items-center gap-1 text-[11px] text-slate-400 dark:text-slate-500">
-          <Trophy size={12} />
-          best {best}
-        </span>
       </div>
     </article>
   )
@@ -151,11 +197,17 @@ export function HabitApp() {
     toast.success('Habit added')
   }
 
+  const today = useToday()
   const totals = useMemo(() => {
-    const best = habits.reduce((max, habit) => Math.max(max, bestStreak(habit)), 0)
-    const doneToday = habits.filter((habit) => habit.done[dateKey(startOfDay(new Date()))]).length
+    const best = habits
+      .map((habit) => habitBestStreak(habit))
+      .reduce<Streak | null>(
+        (top, streak) => (top === null || streakDays(streak) > streakDays(top) ? streak : top),
+        null,
+      )
+    const doneToday = habits.filter((habit) => habit.done[today]).length
     return { best, doneToday }
-  }, [habits])
+  }, [habits, today])
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-800">
@@ -241,7 +293,9 @@ export function HabitApp() {
               <p className="text-[11px] text-slate-400 dark:text-slate-500">Done today</p>
             </div>
             <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 text-center shadow-sm">
-              <p className="text-lg font-bold text-slate-800 dark:text-slate-100">{totals.best}</p>
+              <p className="text-lg font-bold text-slate-800 dark:text-slate-100">
+                {totals.best ? formatStreak(totals.best) : 0}
+              </p>
               <p className="text-[11px] text-slate-400 dark:text-slate-500">Best streak</p>
             </div>
           </section>
@@ -253,7 +307,7 @@ export function HabitApp() {
               Add your first habit above to start building streaks.
             </p>
           ) : (
-            habits.map((habit) => <HabitCard key={habit.id} habit={habit} />)
+            habits.map((habit) => <HabitCard key={habit.id} habit={habit} today={today} />)
           )}
         </section>
       </main>

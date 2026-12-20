@@ -16,6 +16,11 @@ describe('RelatedTools', () => {
     expect(screen.queryByRole('button', { name: /CV Builder/ })).not.toBeInTheDocument()
   })
 
+  it('stays off printouts, so printing a CV or letter gives just the document', () => {
+    render(<RelatedTools tool={TOOL_BY_SLUG.get('cv')!} />)
+    expect(screen.getByRole('region', { name: 'Related tools' })).toHaveClass('no-print')
+  })
+
   it('opens a related tool on click', () => {
     render(<RelatedTools tool={TOOL_BY_SLUG.get('cv')!} />)
     fireEvent.click(screen.getByRole('button', { name: /ATS Scanner/ }))

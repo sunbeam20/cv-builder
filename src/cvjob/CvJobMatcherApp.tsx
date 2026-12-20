@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Save, Target, Trash2 } from 'lucide-react'
 import { ToolHeader } from '../components/ui/ToolHeader'
 import { toast } from '../lib/toast'
+import { sampleResume } from '../lib/sampleData'
 import { useResumeStore } from '../store/resumeStore'
 import { useMatcherStore } from './store'
 import { analyseResume, parseExtraKeywords, type AnalysisReport } from './model'
@@ -16,8 +17,7 @@ const toneClasses: Record<string, string> = {
 }
 
 export function CvJobMatcherApp() {
-  const resume = useResumeStore((s) => s.resume)
-  const loadSample = useResumeStore((s) => s.loadSample)
+  const myResume = useResumeStore((s) => s.resume)
   const jobDescription = useMatcherStore((s) => s.jobDescription)
   const setJobDescription = useMatcherStore((s) => s.setJobDescription)
   const history = useMatcherStore((s) => s.history)
@@ -27,6 +27,10 @@ export function CvJobMatcherApp() {
   const [extra, setExtra] = useState('')
   const [label, setLabel] = useState('')
   const [report, setReport] = useState<AnalysisReport | null>(null)
+  // The sample is analysed here only, so trying it never touches the CV Builder's CV.
+  const [useSample, setUseSample] = useState(false)
+  const sample = useMemo(() => sampleResume(), [])
+  const resume = useSample ? sample : myResume
 
   const wordCount = useMemo(
     () => (jobDescription.trim() ? jobDescription.trim().split(/\s+/).length : 0),
@@ -39,6 +43,14 @@ export function CvJobMatcherApp() {
       return
     }
     setReport(analyseResume(resume, jobDescription, parseExtraKeywords(extra)))
+  }
+
+  const switchCv = (sampleOn: boolean) => {
+    setUseSample(sampleOn)
+    // Keep an open report in step with the CV it describes.
+    if (report && jobDescription.trim()) {
+      setReport(analyseResume(sampleOn ? sample : myResume, jobDescription, parseExtraKeywords(extra)))
+    }
   }
 
   const save = () => {
@@ -83,17 +95,34 @@ export function CvJobMatcherApp() {
             >
               Analyse match
             </button>
-            <button
-              type="button"
-              onClick={loadSample}
-              className="rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
-            >
-              Load sample CV
-            </button>
+            {useSample ? null : (
+              <button
+                type="button"
+                onClick={() => switchCv(true)}
+                className="rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                Try the sample CV
+              </button>
+            )}
           </div>
-          <p className="text-[11px] text-slate-400 dark:text-slate-500">
-            Analysing: {resume.profile.fullName || 'empty CV'} · {resume.skills.reduce((n, g) => n + g.items.length, 0)} skills
-          </p>
+          {useSample ? (
+            <p className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-slate-400 dark:text-slate-500">
+              <span className="font-medium text-indigo-600 dark:text-indigo-400">Using the sample CV</span>
+              <span>({sample.profile.fullName} · your CV is untouched)</span>
+              <span aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={() => switchCv(false)}
+                className="font-medium text-indigo-600 dark:text-indigo-400 underline-offset-2 hover:underline"
+              >
+                Use my CV
+              </button>
+            </p>
+          ) : (
+            <p className="text-[11px] text-slate-400 dark:text-slate-500">
+              Analysing: {resume.profile.fullName || 'empty CV'} · {resume.skills.reduce((n, g) => n + g.items.length, 0)} skills
+            </p>
+          )}
         </section>
 
         <section className="flex flex-col gap-4">

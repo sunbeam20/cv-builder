@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 import { analyzeAts, formatAtsReport, SAMPLE_ATS_TEXT, type AtsStatus } from '../lib/ats'
 import { downloadBlob, resumeHasContent, slug } from '../lib/helpers'
-import { resumePlainText } from '../lib/match'
+import { resumeAtsText } from '../lib/match'
 import { useResumeStore } from '../store/resumeStore'
 import { toast } from '../lib/toast'
 import { goHome } from '../home/navigation'
@@ -118,7 +118,7 @@ export function AtsApp() {
       toast.error('No saved CV found', { description: 'Build or import one in the CV Builder first.' })
       return
     }
-    setText(resumePlainText(resume))
+    setText(resumeAtsText(resume))
     toast.success('Imported from CV Builder')
   }
 

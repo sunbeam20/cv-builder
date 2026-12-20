@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { useSleepStore } from './store'
 import {
   bedtimeMinutes,
   createEntry,
@@ -64,5 +65,26 @@ describe('summarise', () => {
     expect(summary?.averageMinutes).toBe(480)
     expect(summary?.averageQuality).toBe(3)
     expect(summary?.longest).toBe(480)
+  })
+})
+
+describe('sleep store edits', () => {
+  it('normalises updates, refuses a clashing date, and restores a deleted night', () => {
+    useSleepStore.setState({ entries: [] })
+    const store = () => useSleepStore.getState()
+    store().addEntry({ date: '2026-03-10', bed: '23:00', wake: '07:00', quality: 3 })
+    store().addEntry({ date: '2026-03-11', bed: '23:00', wake: '07:00', quality: 3 })
+    const first = store().entries.find((entry) => entry.date === '2026-03-10')!
+    store().updateEntry(first.id, { quality: 9, note: ' ok ', date: '2026-03-11' })
+    const updated = store().entries.find((entry) => entry.id === first.id)!
+    expect([updated.quality, updated.note, updated.date]).toEqual([3, '', '2026-03-10'])
+    store().updateEntry(first.id, { quality: 9, note: ' ok ' })
+    const cleaned = store().entries.find((entry) => entry.id === first.id)!
+    expect([cleaned.quality, cleaned.note]).toEqual([5, 'ok'])
+
+    store().removeEntry(first.id)
+    expect(store().restoreEntry(cleaned)).toBe(true)
+    expect(store().restoreEntry(cleaned)).toBe(false)
+    expect(store().entries.map((entry) => entry.date)).toEqual(['2026-03-11', '2026-03-10'])
   })
 })

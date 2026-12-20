@@ -150,7 +150,7 @@ export const TOOLS: ToolDefinition[] = [
     features: [
       'Track status, dates, links, and notes per application',
       'Status counts and a one-click CSV export',
-      'Your own subdomain — data shared across tools',
+      'A 30-day goal and weekly activity chart',
       'Everything saved locally in your browser',
     ],
   },
@@ -184,7 +184,8 @@ export const TOOLS: ToolDefinition[] = [
       'Guided structure with a live preview',
       'Reusable tone presets, sample body, and AI-assisted rewrites',
       'Font, accent, and margin controls',
-      'Export a real PDF, copy, or download as text',
+      'Export a signed PDF, print just the letter, copy, or download as text',
+      'New letters start with your name and contact details',
     ],
   },
   {
@@ -200,6 +201,7 @@ export const TOOLS: ToolDefinition[] = [
       'Question bank across five role packs',
       'A STAR answer builder with live feedback and scoring',
       'Timed practice mode, progress tracking, and per-question notes',
+      'Drafts saved automatically as you write',
     ],
   },
   {
@@ -213,7 +215,8 @@ export const TOOLS: ToolDefinition[] = [
     category: 'career',
     features: [
       'Score your headline, about, and skills',
-      'Keyword suggestions by target role',
+      'Top keywords pulled from your own profile text',
+      'Start from your CV Builder headline, summary, and skills',
       'AI rewrites for your headline and about section',
       'An AI review panel with optimisation suggestions',
     ],
@@ -231,6 +234,7 @@ export const TOOLS: ToolDefinition[] = [
       'Paste any job description and score your CV',
       'Keyword match with matched/missing gap analysis',
       'Save past analyses for reference',
+      'Try it with a sample CV without touching yours',
     ],
   },
   {
@@ -243,10 +247,10 @@ export const TOOLS: ToolDefinition[] = [
     status: 'live',
     category: 'career',
     features: [
-      'Base, bonus, equity with vesting and cliff, and benefits side by side',
+      'Base, bonus, sign-on, and equity with vesting and cliff, side by side',
       'After-tax and cost-of-living adjusted comparison',
       'Four-year compensation projection chart',
-      'Highlights your best offer at a glance',
+      'Picks your best offer on a 4-year after-tax, cost-adjusted average',
     ],
   },
 
@@ -329,7 +333,7 @@ export const TOOLS: ToolDefinition[] = [
       'Presets for LinkedIn, X, Facebook, YouTube and more',
       'Solid, gradient, or your own image background',
       'Full control of title, subtitle, badge, and colors',
-      'Export a crisp PNG at 2× resolution',
+      'Export a PNG at 2× resolution',
     ],
   },
   {
@@ -344,7 +348,7 @@ export const TOOLS: ToolDefinition[] = [
     features: [
       'Name, role, and contact fields with accent colour and social links',
       'Three layouts with optional photo',
-      'Copy rich HTML or plain text',
+      'Copy a ready-to-paste signature, its HTML source, or plain text',
       'Download a vCard to save your contact',
     ],
   },
@@ -371,11 +375,11 @@ export const TOOLS: ToolDefinition[] = [
     slug: 'habits',
     route: '/habits',
     name: 'Habit Tracker',
-    tagline: 'Build streaks for the habits that matter to you.',
+    tagline: 'Build streaks for daily habits and few-times-a-week ones.',
     icon: Repeat,
     status: 'live',
     category: 'life',
-    features: ['Daily check-offs with streaks', 'Freeze days to protect a streak', 'Weekly completion insights'],
+    features: ['Daily or 1–6×/week targets, with streaks in days or weeks', 'Freeze a day to protect a streak', 'Week view and a 5-week calendar heatmap'],
   },
   {
     id: 'sleep-tracker',
@@ -386,18 +390,18 @@ export const TOOLS: ToolDefinition[] = [
     icon: Moon,
     status: 'live',
     category: 'life',
-    features: ['Bed and wake times with duration', 'Quality ratings and notes', 'Weekly averages and trends'],
+    features: ['Bed and wake times with duration', 'Quality ratings and notes', 'Averages and a last-7-nights chart'],
   },
   {
     id: 'medicine-reminder',
     slug: 'medicine',
     route: '/medicine',
     name: 'Medicine Reminder',
-    tagline: 'Keep track of doses, schedules, and refills.',
+    tagline: 'Check off doses, track refills, and add dose alarms to your calendar.',
     icon: Pill,
     status: 'live',
     category: 'life',
-    features: ['Multiple medicines and schedules', 'Today’s checklist and history', 'Refill reminders'],
+    features: ['Daily dose checklist for several medicines', 'Calendar file with a daily alarm for each dose', 'Optional notifications while the page is open', '7-day adherence strip, low-stock warnings, and one-tap refills'],
   },
   {
     id: 'mood-journal',
@@ -408,7 +412,7 @@ export const TOOLS: ToolDefinition[] = [
     icon: Smile,
     status: 'live',
     category: 'life',
-    features: ['Daily mood rating and tags', 'Gratitude entries', 'Mood trends over time'],
+    features: ['Daily mood rating and tags', 'Gratitude entries', 'Edit any day and see mood trends'],
   },
   {
     id: 'workout-logger',
@@ -419,7 +423,7 @@ export const TOOLS: ToolDefinition[] = [
     icon: Dumbbell,
     status: 'live',
     category: 'life',
-    features: ['Log exercises, sets, and reps', 'Workout templates', 'Volume and history charts'],
+    features: ['Log sets, reps, and weight', 'Workout templates', 'Last-time and personal-best hints', 'Weekly volume chart'],
   },
 
   /* --- Productivity ------------------------------------------------------ */
@@ -432,7 +436,7 @@ export const TOOLS: ToolDefinition[] = [
     icon: Timer,
     status: 'live',
     category: 'productivity',
-    features: ['Configurable work and break lengths', 'Session history and stats', 'Gentle audio chimes'],
+    features: ['Keeps time in background tabs and across reloads', 'Plays your Focus Soundscapes mix during focus blocks', 'Session history, streaks, and stats'],
   },
   {
     id: 'kanban-board',
@@ -443,7 +447,7 @@ export const TOOLS: ToolDefinition[] = [
     icon: Columns3,
     status: 'live',
     category: 'productivity',
-    features: ['Custom columns and cards', 'Drag to reorder', 'Saved locally, export as JSON'],
+    features: ['Custom columns and cards', 'Drag or tap to move and reorder cards', 'Saved locally, included in hub backups'],
   },
   {
     id: 'markdown-notes',
@@ -454,7 +458,7 @@ export const TOOLS: ToolDefinition[] = [
     icon: NotebookPen,
     status: 'live',
     category: 'productivity',
-    features: ['Live rendered preview', 'Multiple notes with search', 'Export as Markdown or HTML'],
+    features: ['Live rendered preview', 'Multiple notes with search', 'Download as Markdown or copy it to the clipboard'],
   },
   {
     id: 'soundscapes',
@@ -486,8 +490,8 @@ export const TOOLS: ToolDefinition[] = [
     features: [
       'Line items, tax, and running totals',
       'Company logo, status tracking, and payment details',
-      'Duplicate invoices and save your sender details',
-      'Export a real PDF or print the preview',
+      'Auto-numbered invoices, kept drafts, and saved sender details',
+      'Export a real PDF or print just the invoice',
     ],
   },
   {
@@ -503,7 +507,7 @@ export const TOOLS: ToolDefinition[] = [
       'Add people and shared expenses',
       'Split evenly, by percentage, exact amounts, or shares',
       'Per-person inputs with split validation',
-      'Minimised settle-up transfers you can copy',
+      'Minimised settle-up transfers, exact to the cent',
     ],
   },
 
@@ -536,7 +540,7 @@ export const TOOLS: ToolDefinition[] = [
       'Meta title and description length checks',
       'Google and social card previews',
       'Upload a social share image and favicon to preview them',
-      'Copy-ready meta tags',
+      'Copy-ready Open Graph and X tags, including your share image',
     ],
   },
 ]

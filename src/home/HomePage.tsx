@@ -1,12 +1,10 @@
-import { Suspense, lazy } from 'react'
+import { Suspense, lazy, useState } from 'react'
 import {
   ArrowRight,
-  CheckCircle2,
   Download,
   Heart,
   Home,
   Lock,
-  MousePointerClick,
   ShieldCheck,
   Sparkles,
   Star,
@@ -15,7 +13,7 @@ import {
 import { BRAND, TAGLINE } from './config'
 import { goHome, openTool } from './navigation'
 import { CATEGORIES, LIVE_TOOLS, TOOL_BY_SLUG, toolsByCategory } from './tools'
-import type { ToolDefinition } from './tools'
+import type { ToolCategory, ToolDefinition } from './tools'
 import { HeroPrompt } from './HeroPrompt'
 import { CategorySidebar } from './CategorySidebar'
 import { DataBackup } from './DataBackup'
@@ -71,77 +69,51 @@ function Navbar() {
   )
 }
 
+/** Tools added in the latest round, flagged "New" so returning visitors spot them. */
+const NEW_TOOL_SLUGS = ['mock-interview', 'job-decoder', 'negotiate', 'daily', 'timeline', 'sounds']
+
 function ToolCard({ tool }: { tool: ToolDefinition }) {
   const Icon = tool.icon
-  const live = tool.status === 'live'
   const favourites = useHubStore((state) => state.favourites)
   const toggleFavourite = useHubStore((state) => state.toggleFavourite)
   const pinned = favourites.includes(tool.slug)
+  const isNew = NEW_TOOL_SLUGS.includes(tool.slug)
   return (
-    <div
-      className={`flex flex-col rounded-2xl border p-5 shadow-sm transition ${
-        live
-          ? 'border-indigo-100 dark:border-indigo-900 bg-white dark:bg-slate-900 hover:-translate-y-0.5 hover:shadow-md'
-          : 'border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/60'
-      }`}
-    >
-      <div className="flex items-center justify-between">
-        <span
-          className={`inline-flex h-10 w-10 items-center justify-center rounded-xl ${
-            live ? 'bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400' : 'bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500'
-          }`}
-        >
-          <Icon size={20} />
-        </span>
-        <div className="flex items-center gap-1.5">
-          {live ? (
-            <span className="rounded-full bg-emerald-50 dark:bg-emerald-950 px-2 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-              Live
-            </span>
-          ) : (
-            <span className="rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[11px] font-semibold text-slate-400 dark:text-slate-500">
-              Coming soon
-            </span>
-          )}
+    <div className="group relative flex h-full items-start gap-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-indigo-200 dark:hover:border-indigo-800 hover:shadow-md">
+      <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400">
+        <Icon size={20} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <h3 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-slate-800 dark:text-slate-100">
+          {/* The whole card is this button's hit area (after:inset-0); the pin sits above it. */}
           <button
             type="button"
-            aria-pressed={pinned}
-            aria-label={pinned ? `Unpin ${tool.name}` : `Pin ${tool.name}`}
-            title={pinned ? 'Unpin' : 'Pin to top'}
-            onClick={() => toggleFavourite(tool.slug)}
-            className="inline-flex h-6 w-6 items-center justify-center rounded-md text-slate-300 transition hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-amber-400"
+            onClick={() => openTool(tool.slug)}
+            aria-label={`Open ${tool.name}`}
+            className="text-left after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-indigo-500 group-hover:text-indigo-700 dark:group-hover:text-indigo-300"
           >
-            <Star size={14} className={pinned ? 'fill-amber-400 text-amber-400' : ''} />
+            {tool.name}
           </button>
-        </div>
+          {isNew ? (
+            <span className="rounded-full bg-indigo-50 dark:bg-indigo-950 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-indigo-600 dark:text-indigo-400">
+              New
+            </span>
+          ) : null}
+        </h3>
+        <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">{tool.tagline}</p>
       </div>
-      <h3 className="mt-3 text-sm font-semibold text-slate-800 dark:text-slate-100">{tool.name}</h3>
-      <p className="mt-1 flex-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">{tool.tagline}</p>
-      {live && tool.features ? (
-        <ul className="mt-3 flex flex-col gap-1.5">
-          {tool.features.map((feature) => (
-            <li key={feature} className="flex items-start gap-1.5 text-xs text-slate-600 dark:text-slate-300">
-              <CheckCircle2 size={13} className="mt-0.5 shrink-0 text-emerald-500" />
-              {feature}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {live ? (
-        <button
-          type="button"
-          onClick={() => openTool(tool.slug)}
-          className="mt-4 inline-flex items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-medium text-white transition hover:bg-indigo-700"
-        >
-          Launch {tool.name}
-          <ArrowRight size={14} />
-        </button>
-      ) : (
-        <div className="mt-4 inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-medium text-slate-400 dark:text-slate-500">
-          <MousePointerClick size={14} />
-          In the works
-        </div>
-      )}
+      <button
+        type="button"
+        aria-pressed={pinned}
+        aria-label={pinned ? `Unpin ${tool.name}` : `Pin ${tool.name}`}
+        title={pinned ? 'Unpin' : 'Pin to the top of this page'}
+        onClick={() => toggleFavourite(tool.slug)}
+        className={`relative z-10 -mr-1 -mt-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-amber-400 ${
+          pinned ? 'text-amber-400' : 'text-slate-300 dark:text-slate-600'
+        }`}
+      >
+        <Star size={15} className={pinned ? 'fill-amber-400' : ''} />
+      </button>
     </div>
   )
 }
@@ -209,9 +181,6 @@ function StatsTile() {
   )
 }
 
-/** Tools added in the latest round, shown so returning visitors spot them. */
-const NEW_TOOL_SLUGS = ['mock-interview', 'job-decoder', 'negotiate', 'daily', 'timeline', 'sounds']
-
 function NewToolsTile() {
   const tools = NEW_TOOL_SLUGS.map((slug) => TOOL_BY_SLUG.get(slug)).filter(
     (tool): tool is ToolDefinition => Boolean(tool),
@@ -245,14 +214,22 @@ function NewToolsTile() {
 
 function ToolsSection() {
   const groups = toolsByCategory()
+  const [filter, setFilter] = useState<ToolCategory | 'all'>('all')
+  const shown = filter === 'all' ? groups : groups.filter(({ category }) => category.id === filter)
+  const chip = (active: boolean) =>
+    `inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+      active
+        ? 'border-indigo-600 bg-indigo-600 text-white'
+        : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-indigo-200 dark:hover:border-indigo-800 hover:text-indigo-700 dark:hover:text-indigo-300'
+    }`
 
   return (
     <section id="tools" className="border-t border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/60 py-14">
       <div className="mx-auto max-w-6xl px-4">
         <h2 className="text-lg font-bold text-slate-900 dark:text-slate-50">Explore the toolkit</h2>
         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          Try one right here, then dive into a category. Every tool is self-contained, private, and
-          export-ready.
+          {LIVE_TOOLS.length} free tools in {CATEGORIES.length} categories. Each one is private, works offline, and
+          exports what you make.
         </p>
 
         <div className="mt-6 grid gap-4 lg:grid-cols-6">
@@ -261,33 +238,51 @@ function ToolsSection() {
           </Suspense>
           <StatsTile />
           <NewToolsTile />
-
-          {groups.map(({ category, tools }) => {
-            const Icon = category.icon
-            return (
-              <div
-                key={category.id}
-                className="flex flex-col gap-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-5 shadow-sm lg:col-span-2"
-              >
-                <div className="flex items-center gap-2">
-                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400">
-                    <Icon size={15} />
-                  </span>
-                  <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">{category.label}</h3>
-                  <span className="rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                    {tools.length}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400">{category.blurb}</p>
-                <div className="mt-1 grid gap-3">
-                  {tools.map((tool) => (
-                    <ToolCard key={tool.id} tool={tool} />
-                  ))}
-                </div>
-              </div>
-            )
-          })}
         </div>
+
+        <div role="group" aria-label="Show tools by category" className="mt-10 flex flex-wrap gap-2">
+          <button type="button" aria-pressed={filter === 'all'} onClick={() => setFilter('all')} className={chip(filter === 'all')}>
+            All tools
+            <span className="opacity-70">{LIVE_TOOLS.length}</span>
+          </button>
+          {groups.map(({ category, tools }) => (
+            <button
+              key={category.id}
+              type="button"
+              aria-pressed={filter === category.id}
+              onClick={() => setFilter(filter === category.id ? 'all' : category.id)}
+              className={chip(filter === category.id)}
+            >
+              {category.label}
+              <span className="opacity-70">{tools.length}</span>
+            </button>
+          ))}
+        </div>
+
+        {shown.map(({ category, tools }) => {
+          const Icon = category.icon
+          return (
+            <div key={category.id} id={`category-${category.id}`} className="mt-8 scroll-mt-20">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400">
+                  <Icon size={15} />
+                </span>
+                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">{category.label}</h3>
+                <span className="rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  {tools.length}
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{category.blurb}</p>
+              <ul className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {tools.map((tool) => (
+                  <li key={tool.id}>
+                    <ToolCard tool={tool} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )
+        })}
       </div>
     </section>
   )
@@ -380,7 +375,7 @@ export function HomePage() {
             Free · No sign-up · Runs in your browser
           </p>
           <h1 className="mt-4 text-3xl font-bold leading-tight tracking-tight text-slate-900 dark:text-slate-50 sm:text-4xl">
-            A growing set of browser tools, <span className="text-indigo-600 dark:text-indigo-400">done right.</span>
+            Free tools for your next <span className="text-indigo-600 dark:text-indigo-400">career move.</span>
           </h1>
           <p className="mt-4 max-w-xl text-sm leading-relaxed text-slate-500 dark:text-slate-400 sm:text-base">{TAGLINE}</p>
           <div className="mt-7 flex flex-wrap items-center gap-3">

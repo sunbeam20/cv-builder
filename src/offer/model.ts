@@ -32,14 +32,22 @@ export const emptyOffer = (company = ''): Offer => ({
 
 export const annualBonus = (offer: Offer): number => (offer.base * offer.targetBonusPct) / 100
 
-export const yearlyEquity = (offer: Offer, yearIndex: number): number => {
+/**
+ * Value of the grant vested by the end of `years` years. Nothing vests before the
+ * cliff; at the cliff the accrued share vests at once, then it vests evenly
+ * (so a 1-year cliff on 4-year vesting gives 25% a year from year 1).
+ */
+export const vestedBy = (offer: Offer, years: number): number => {
   const vesting = offer.vestingYears
+  if (vesting <= 0) return years >= 1 ? offer.equityTotal : 0
   const cliff = Math.max(offer.cliffYears, 0)
-  if (vesting <= 0) return yearIndex === 0 ? Math.round(offer.equityTotal) : 0
-  if (yearIndex < cliff || yearIndex >= vesting) return 0
-  const active = Math.max(vesting - cliff, 1)
-  return Math.round(offer.equityTotal / active)
+  if (years < cliff) return 0
+  return (Math.min(years, vesting) / vesting) * offer.equityTotal
 }
+
+/** Equity that vests during year `yearIndex` (0 = the first year). */
+export const yearlyEquity = (offer: Offer, yearIndex: number): number =>
+  Math.round(vestedBy(offer, yearIndex + 1) - vestedBy(offer, yearIndex))
 
 export const projectedComp = (offer: Offer, years = 4): number[] => {
   const base = annualBonus(offer)
@@ -51,11 +59,24 @@ export const projectedComp = (offer: Offer, years = 4): number[] => {
   return list
 }
 
+/** Year-one total: base, bonus, equity vesting in year one, and the sign-on bonus. */
 export const totalComp = (offer: Offer): number =>
   offer.base + annualBonus(offer) + yearlyEquity(offer, 0) + offer.signOn
 
-export const effectiveTotal = (offer: Offer): number => Math.round(totalComp(offer) * (1 - offer.taxRate / 100))
+/** Years averaged to rank offers, so a whole typical grant and one-off sign-on count fairly. */
+export const RANKING_YEARS = 4
 
+/** Average yearly total over the first `years` years (the basis for after-tax, adjusted and "Best"). */
+export const averageAnnualComp = (offer: Offer, years = RANKING_YEARS): number => {
+  const values = projectedComp(offer, years)
+  return values.length === 0 ? 0 : Math.round(values.reduce((sum, value) => sum + value, 0) / values.length)
+}
+
+/** After-tax average yearly total. */
+export const effectiveTotal = (offer: Offer): number =>
+  Math.round(averageAnnualComp(offer) * (1 - offer.taxRate / 100))
+
+/** After-tax average yearly total, normalised to a cost-of-living index of 100. */
 export const costAdjusted = (offer: Offer): number => {
   const index = offer.costOfLiving > 0 ? offer.costOfLiving : 100
   return Math.round((effectiveTotal(offer) / index) * 100)
@@ -63,8 +84,10 @@ export const costAdjusted = (offer: Offer): number => {
 
 export const adjustedComp = costAdjusted
 
+/** Year-one total spread over twelve months. */
 export const monthlyTake = (offer: Offer): number => Math.round(totalComp(offer) / 12)
 
+/** The offer with the highest cost-adjusted, after-tax average over RANKING_YEARS. */
 export const bestOfferId = (offers: Offer[]): string | null => {
   if (offers.length === 0) return null
   return offers.reduce((best, offer) => (adjustedComp(offer) > adjustedComp(best) ? offer : best), offers[0]!).id

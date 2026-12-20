@@ -105,11 +105,11 @@ export function CvScoreDrop() {
   const scoreSample = async () => {
     setPhase({ kind: 'reading' })
     try {
-      const [{ sampleResume }, { resumePlainText }] = await Promise.all([
+      const [{ sampleResume }, { resumeAtsText }] = await Promise.all([
         import('../lib/sampleData'),
         import('../lib/match'),
       ])
-      await score(resumePlainText(sampleResume()))
+      await score(resumeAtsText(sampleResume()))
     } catch {
       setPhase({ kind: 'error', message: "The scanner didn't load. Check your connection and try again." })
     }

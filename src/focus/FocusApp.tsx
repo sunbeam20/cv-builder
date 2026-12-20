@@ -1,104 +1,126 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Pause, Play, RotateCcw, Timer } from 'lucide-react'
 import { ToolHeader } from '../components/ui/ToolHeader'
+import { BRAND } from '../home/config'
+import { useToastStore } from '../lib/toast'
 import { useFocusStore } from './store'
+import { connectFocusClock, isFocusing, resetFocusTimer, resumeSoundscape, toggleFocusTimer, useFocusNow } from './clock'
 import {
   PHASE_LABELS,
+  clockSeconds,
   formatClock,
-  nextPhase,
-  phaseSeconds,
+  phaseLengthMs,
   summarise,
+  timeLeftMs,
+  timerStatus,
   type FocusSettings,
-  type Phase,
 } from './model'
 
 const inputClass =
   'w-20 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-2 text-sm text-slate-700 dark:text-slate-200 outline-none focus:border-indigo-500'
 
-function chime() {
-  try {
-    const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-    if (!Ctor) return
-    const ctx = new Ctor()
-    const oscillator = ctx.createOscillator()
-    const gain = ctx.createGain()
-    oscillator.frequency.value = 660
-    gain.gain.value = 0.12
-    oscillator.connect(gain).connect(ctx.destination)
-    oscillator.start()
-    oscillator.stop(ctx.currentTime + 0.2)
-    oscillator.onended = () => void ctx.close()
-  } catch {
-    /* audio is a nicety; ignore failures */
-  }
-}
+type NumberSettingKey = keyof Pick<FocusSettings, 'workMin' | 'shortBreakMin' | 'longBreakMin' | 'cyclesBeforeLong'>
 
-export function FocusApp() {
-  const sessions = useFocusStore((s) => s.sessions)
-  const settings = useFocusStore((s) => s.settings)
-  const addSession = useFocusStore((s) => s.addSession)
+/**
+ * A whole-number setting that can be emptied while typing. Valid values apply
+ * as you type; on blur an empty field returns to the saved value and anything
+ * below the minimum is raised to it.
+ */
+function NumberSetting({ settingKey, label, min = 1 }: { settingKey: NumberSettingKey; label: string; min?: number }) {
+  const value = useFocusStore((s) => s.settings[settingKey])
   const updateSettings = useFocusStore((s) => s.updateSettings)
-  const clearSessions = useFocusStore((s) => s.clearSessions)
+  const [draft, setDraft] = useState<string | null>(null)
 
-  const [phase, setPhase] = useState<Phase>('work')
-  const [remaining, setRemaining] = useState(() => phaseSeconds('work', settings))
-  const [running, setRunning] = useState(false)
-  const [completedWork, setCompletedWork] = useState(0)
-
-  const summary = useMemo(() => summarise(sessions), [sessions])
-
-  useEffect(() => {
-    if (!running) setRemaining(phaseSeconds(phase, settings))
-  }, [phase, settings, running])
-
-  useEffect(() => {
-    if (!running) return
-    const id = window.setInterval(() => setRemaining((prev) => Math.max(0, prev - 1)), 1000)
-    return () => window.clearInterval(id)
-  }, [running])
-
-  useEffect(() => {
-    if (!running || remaining > 0) return
-    chime()
-    let nextCount = completedWork
-    if (phase === 'work') {
-      nextCount += 1
-      addSession('work', settings.workMin)
-      setCompletedWork(nextCount)
-    }
-    const upcoming = nextPhase(phase, nextCount, settings)
-    setPhase(upcoming)
-    setRemaining(phaseSeconds(upcoming, settings))
-    if (!settings.autoStart) setRunning(false)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [remaining, running])
-
-  const reset = () => {
-    setRunning(false)
-    setRemaining(phaseSeconds(phase, settings))
+  const parse = (raw: string): number | null => {
+    if (raw.trim() === '') return null
+    const number = Number(raw)
+    return Number.isFinite(number) ? Math.round(number) : null
   }
 
-  const total = phaseSeconds(phase, settings)
-  const progress = total === 0 ? 0 : ((total - remaining) / total) * 100
-  const isWork = phase === 'work'
-
-  const settingField = (
-    key: keyof Pick<FocusSettings, 'workMin' | 'shortBreakMin' | 'longBreakMin' | 'cyclesBeforeLong'>,
-    label: string,
-    min = 1,
-  ) => (
+  return (
     <label className="flex flex-col gap-1 text-xs font-medium text-slate-600 dark:text-slate-300">
       {label}
       <input
         aria-label={label}
         type="number"
+        inputMode="numeric"
         min={min}
+        step={1}
         className={inputClass}
-        value={settings[key]}
-        onChange={(e) => updateSettings({ [key]: Math.max(min, Number(e.target.value) || min) })}
+        value={draft ?? String(value)}
+        onChange={(e) => {
+          setDraft(e.target.value)
+          const next = parse(e.target.value)
+          if (next !== null && next >= min) updateSettings({ [settingKey]: next })
+        }}
+        onBlur={() => {
+          if (draft !== null) {
+            const next = parse(draft)
+            if (next !== null) updateSettings({ [settingKey]: Math.max(min, next) })
+          }
+          setDraft(null)
+        }}
       />
     </label>
   )
+}
+
+export function FocusApp() {
+  const sessions = useFocusStore((s) => s.sessions)
+  const settings = useFocusStore((s) => s.settings)
+  const timer = useFocusStore((s) => s.timer)
+  const updateSettings = useFocusStore((s) => s.updateSettings)
+  const clearSessions = useFocusStore((s) => s.clearSessions)
+  const restoreSessions = useFocusStore((s) => s.restoreSessions)
+  const now = useFocusNow()
+
+  useEffect(() => {
+    connectFocusClock()
+  }, [])
+
+  const summary = useMemo(() => summarise(sessions), [sessions])
+  const { phase, completedWork } = timer
+  const running = timer.endsAt !== null
+  const remaining = clockSeconds(timeLeftMs(timer, settings, now))
+  const clock = formatClock(remaining)
+
+  // While counting down, the tab title shows the time left; the old title comes back afterwards.
+  useEffect(() => {
+    if (!running) return
+    const previous = document.title
+    return () => {
+      document.title = previous
+    }
+  }, [running])
+  useEffect(() => {
+    if (running) document.title = `${clock} · ${PHASE_LABELS[phase]} — ${BRAND}`
+  }, [running, clock, phase])
+
+  const clearHistory = () => {
+    const removed = clearSessions()
+    if (removed.length === 0) return
+    const id = useToastStore.getState().push({
+      message: 'Focus history cleared',
+      description: 'Your streak and totals are reset. You can undo this for a few seconds.',
+      variant: 'info',
+      duration: 6000,
+      key: 'focus-history',
+      actions: [
+        {
+          label: 'Undo',
+          primary: true,
+          onClick: () => {
+            restoreSessions(removed)
+            useToastStore.getState().dismiss(id)
+          },
+        },
+      ],
+    })
+  }
+
+  const total = clockSeconds(phaseLengthMs(timer, settings))
+  const progress = total === 0 ? 0 : Math.min(100, Math.max(0, ((total - remaining) / total) * 100))
+  const isWork = phase === 'work'
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-800">
@@ -107,6 +129,7 @@ export function FocusApp() {
       <main className="mx-auto flex max-w-2xl flex-col gap-4 px-4 py-6">
         <section className="flex flex-col items-center gap-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-6 shadow-sm">
           <span
+            aria-live="polite"
             className={`rounded-full px-3 py-1 text-xs font-semibold ${
               isWork ? 'bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400' : 'bg-emerald-50 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400'
             }`}
@@ -130,14 +153,14 @@ export function FocusApp() {
               />
             </svg>
             <span className="text-4xl font-bold tabular-nums text-slate-800 dark:text-slate-100" aria-label="Time remaining">
-              {formatClock(remaining)}
+              {clock}
             </span>
           </div>
 
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setRunning((value) => !value)}
+              onClick={toggleFocusTimer}
               className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-medium text-white ${
                 running ? 'bg-slate-600 hover:bg-slate-500' : 'bg-indigo-600 hover:bg-indigo-500'
               }`}
@@ -147,7 +170,8 @@ export function FocusApp() {
             </button>
             <button
               type="button"
-              onClick={reset}
+              onClick={resetFocusTimer}
+              title={timerStatus(timer) === 'idle' ? 'Start a new cycle from the first focus block' : 'Put this phase back to full length'}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
             >
               <RotateCcw size={15} />
@@ -155,7 +179,7 @@ export function FocusApp() {
             </button>
           </div>
           <p className="text-xs text-slate-400 dark:text-slate-500">
-            {completedWork} focus session{completedWork === 1 ? '' : 's'} this sitting
+            {completedWork} of {settings.cyclesBeforeLong} focus session{settings.cyclesBeforeLong === 1 ? '' : 's'} done this cycle
           </p>
         </section>
 
@@ -174,10 +198,10 @@ export function FocusApp() {
         </section>
 
         <section className="flex flex-wrap items-end gap-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 shadow-sm">
-          {settingField('workMin', 'Focus min')}
-          {settingField('shortBreakMin', 'Short break')}
-          {settingField('longBreakMin', 'Long break')}
-          {settingField('cyclesBeforeLong', 'Cycles')}
+          <NumberSetting settingKey="workMin" label="Focus min" />
+          <NumberSetting settingKey="shortBreakMin" label="Short break" />
+          <NumberSetting settingKey="longBreakMin" label="Long break" />
+          <NumberSetting settingKey="cyclesBeforeLong" label="Cycles" />
           <label className="inline-flex items-center gap-1.5 pb-2 text-xs text-slate-600 dark:text-slate-300">
             <input
               type="checkbox"
@@ -187,10 +211,23 @@ export function FocusApp() {
             />
             Auto-start
           </label>
+          <label className="inline-flex items-center gap-1.5 pb-2 text-xs text-slate-600 dark:text-slate-300">
+            <input
+              type="checkbox"
+              checked={settings.playSound}
+              onChange={(e) => {
+                updateSettings({ playSound: e.target.checked })
+                // Turned on mid-focus: start now (this click is the gesture browsers need for audio).
+                if (e.target.checked && isFocusing(timer)) resumeSoundscape()
+              }}
+            />
+            Play my soundscape during focus
+          </label>
           <button
             type="button"
-            onClick={clearSessions}
-            className="ml-auto pb-1 text-xs text-slate-400 dark:text-slate-500 hover:text-red-500"
+            onClick={clearHistory}
+            disabled={sessions.length === 0}
+            className="ml-auto pb-1 text-xs text-slate-400 dark:text-slate-500 hover:text-red-500 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:text-slate-400"
           >
             Clear history
           </button>

@@ -118,4 +118,62 @@ describe('PortfolioApp', () => {
     const field = screen.getByPlaceholderText('Add your details to get a link')
     expect((field as HTMLInputElement).value).toBe('')
   })
+
+  it('asks before the example replaces a page with content', () => {
+    saveDraft({
+      data: { ...emptyPortfolio(), name: 'Sam Mine', photo: 'data:image/png;base64,AAAA' },
+      settings: DEFAULT_SETTINGS,
+    })
+    render(
+      <>
+        <PortfolioApp />
+        <Toaster />
+      </>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Example' }))
+    expect(screen.getByText('Load the example page?')).toBeInTheDocument()
+    expect(preview().getAttribute('srcdoc')).toContain('Sam Mine')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(preview().getAttribute('srcdoc')).toContain('Sam Mine')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Example' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Load example' }))
+    expect(preview().getAttribute('srcdoc')).toContain('Jordan Avery')
+    expect(preview().getAttribute('srcdoc')).not.toContain('data:image/png;base64,AAAA')
+  })
+
+  it('asks before an import replaces a page with content, and keeps the photo', () => {
+    useResumeStore.getState().replace(sampleResume())
+    saveDraft({
+      data: { ...emptyPortfolio(), name: 'Sam Mine', photo: 'data:image/png;base64,AAAA' },
+      settings: DEFAULT_SETTINGS,
+    })
+    render(
+      <>
+        <PortfolioApp />
+        <Toaster />
+      </>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /Import from CV Builder/ }))
+    expect(screen.getByText('Replace this page with your CV?')).toBeInTheDocument()
+    expect(preview().getAttribute('srcdoc')).toContain('Sam Mine')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }))
+    const html = preview().getAttribute('srcdoc')
+    expect(html).toContain('Jordan Avery')
+    expect(html).toContain('data:image/png;base64,AAAA')
+  })
+
+  it('loads the example straight away when only the defaults are there', () => {
+    render(
+      <>
+        <PortfolioApp />
+        <Toaster />
+      </>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Example' }))
+    expect(screen.queryByText('Load the example page?')).not.toBeInTheDocument()
+    expect(preview().getAttribute('srcdoc')).toContain('Jordan Avery')
+  })
 })

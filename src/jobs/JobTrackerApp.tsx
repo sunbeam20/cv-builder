@@ -13,6 +13,7 @@ import {
   Upload,
 } from 'lucide-react'
 import { useHotkeys } from '../lib/useHotkeys'
+import { useNow } from '../lib/useToday'
 import type { Application, ApplicationStatus } from '../types'
 import { ToolHeader } from '../components/ui/ToolHeader'
 import {
@@ -31,6 +32,7 @@ import {
   normalizeApplication,
   sortApplications,
   toIcs,
+  withAppliedDate,
   type SavedView,
   type SortKey,
 } from './model'
@@ -71,7 +73,9 @@ export function JobTrackerApp() {
   const goal = useJobsStore((s) => s.goal)
   const setGoal = useJobsStore((s) => s.setGoal)
 
-  const [now] = useState(() => new Date())
+  // Live, so this week's numbers and "days ago" move on if the tab stays open overnight.
+  const nowMs = useNow()
+  const now = useMemo(() => new Date(nowMs), [nowMs])
   const [view, setView] = useState<ViewMode>('list')
   const [filter, setFilter] = useState<ApplicationStatus | 'all'>('all')
   const [query, setQuery] = useState('')
@@ -125,8 +129,9 @@ export function JobTrackerApp() {
     setForm((current) => ({ open: true, app, seq: current.seq + 1 }))
   const closeForm = () => setForm((current) => ({ ...current, open: false }))
 
-  const saveApplication = (next: Application) => {
-    const existing = applications.find((a) => a.id === next.id)
+  const saveApplication = (saved: Application) => {
+    const existing = applications.find((a) => a.id === saved.id)
+    const next = withAppliedDate(saved, existing ? existing.status : null)
     if (!existing) {
       addApplication(next)
       toast.success('Application added', { key: 'job-saved' })
@@ -332,16 +337,20 @@ export function JobTrackerApp() {
 
   const allVisibleSelected = visible.length > 0 && selected.size === visible.length
 
-  useHotkeys({
-    n: () => openForm(null),
-    '/': (event) => {
-      event.preventDefault()
-      searchRef.current?.focus()
+  // Off while the add/edit window is open, so a stray key can't swap or hide the form.
+  useHotkeys(
+    {
+      n: () => openForm(null),
+      '/': (event) => {
+        event.preventDefault()
+        searchRef.current?.focus()
+      },
+      b: () => setView((current) => (current === 'board' ? 'list' : 'board')),
+      l: () => setView('list'),
+      k: () => setView('board'),
     },
-    b: () => setView((current) => (current === 'board' ? 'list' : 'board')),
-    l: () => setView('list'),
-    k: () => setView('board'),
-  })
+    !form.open,
+  )
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-800">

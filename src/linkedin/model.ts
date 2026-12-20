@@ -1,4 +1,5 @@
 import { extractKeywords } from '../lib/match'
+import type { Resume } from '../types'
 
 export interface LinkedinProfile {
   headline: string
@@ -7,6 +8,36 @@ export interface LinkedinProfile {
 }
 
 export const emptyProfile = (): LinkedinProfile => ({ headline: '', about: '', skills: '' })
+
+/** Headline, summary and skills from the CV Builder; empty where the CV has none. */
+export function profileFromResume(resume: Resume): LinkedinProfile {
+  const skills = Array.from(
+    new Set(resume.skills.flatMap((group) => group.items.map((item) => item.trim())).filter(Boolean)),
+  )
+  return {
+    headline: resume.profile.headline.trim(),
+    about: resume.profile.summary.trim(),
+    skills: skills.join(', '),
+  }
+}
+
+/**
+ * Fill the profile from the CV, keeping any field the CV has nothing for.
+ * `overwrites` lists the fields whose own text would be lost.
+ */
+export function mergeCvIntoProfile(
+  profile: LinkedinProfile,
+  fromCv: LinkedinProfile,
+): { profile: LinkedinProfile; overwrites: (keyof LinkedinProfile)[] } {
+  const next = { ...profile }
+  const overwrites: (keyof LinkedinProfile)[] = []
+  for (const field of ['headline', 'about', 'skills'] as const) {
+    if (!fromCv[field]) continue
+    if (profile[field].trim() && profile[field].trim() !== fromCv[field]) overwrites.push(field)
+    next[field] = fromCv[field]
+  }
+  return { profile: next, overwrites }
+}
 
 export const ACTION_VERBS = [
   'led', 'built', 'launched', 'drove', 'grew', 'designed', 'shipped', 'owned',

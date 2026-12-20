@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ClipboardList } from 'lucide-react'
 import type { Application, ApplicationStatus } from '../types'
 import { APPLICATION_STATUSES, STATUS_LABELS, emptyApplication } from '../lib/applications'
 import { uid } from '../lib/helpers'
 import { useModalDismiss } from '../lib/useModalDismiss'
-import { priorityLabel } from './model'
+import { priorityLabel, withAppliedDate } from './model'
 import { Stars } from './ApplicationCard'
 
 const inputClass =
@@ -112,11 +112,40 @@ export function ApplicationFormModal({
   onSave,
   onAddNote,
 }: ApplicationFormModalProps) {
-  const dialogRef = useModalDismiss(open, onClose)
   // The parent remounts this component (via `key`) each time it opens, so the
   // lazy initialisers only ever run once per open session.
-  const [draft, setDraft] = useState<Application>(() => initial ?? emptyApplication())
-  const [tagsText, setTagsText] = useState(() => (initial ? initial.tags.join(', ') : ''))
+  const [original] = useState<Application>(() => initial ?? emptyApplication())
+  const [draft, setDraft] = useState<Application>(original)
+  const [tagsText, setTagsText] = useState(() => original.tags.join(', '))
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false)
+  const keepEditingRef = useRef<HTMLButtonElement>(null)
+
+  // Timeline notes are saved straight away, so history is not an unsaved change.
+  const dirty =
+    tagsText !== original.tags.join(', ') ||
+    (Object.keys(original) as (keyof Application)[]).some(
+      (key) => key !== 'history' && key !== 'tags' && original[key] !== draft[key],
+    )
+
+  // Read the latest values from stable callbacks: useModalDismiss refocuses the
+  // dialog whenever its callback changes, which would steal focus while typing.
+  const latest = useRef({ dirty, confirmingDiscard, onClose })
+  useEffect(() => {
+    latest.current = { dirty, confirmingDiscard, onClose }
+  })
+  const requestClose = useCallback(() => {
+    if (latest.current.dirty) setConfirmingDiscard(true)
+    else latest.current.onClose()
+  }, [])
+  const onEscape = useCallback(() => {
+    if (latest.current.confirmingDiscard) setConfirmingDiscard(false)
+    else requestClose()
+  }, [requestClose])
+  const dialogRef = useModalDismiss(open, onEscape)
+
+  useEffect(() => {
+    if (confirmingDiscard) keepEditingRef.current?.focus()
+  }, [confirmingDiscard])
 
   if (!open) return null
 
@@ -156,7 +185,7 @@ export function ApplicationFormModal({
       role="dialog"
       aria-modal="true"
       aria-label={initial ? 'Edit application' : 'Add application'}
-      onClick={onClose}
+      onClick={requestClose}
     >
       <div
         ref={dialogRef}
@@ -201,7 +230,11 @@ export function ApplicationFormModal({
                 className={inputClass}
                 aria-label="Status"
                 value={draft.status}
-                onChange={(e) => set('status', e.target.value as ApplicationStatus)}
+                onChange={(e) => {
+                  const status = e.target.value as ApplicationStatus
+                  // Same rule as saving: only a job opened in the wishlist gets today's date.
+                  setDraft((current) => withAppliedDate({ ...current, status }, original.status))
+                }}
               >
                 {APPLICATION_STATUSES.map((s) => (
                   <option key={s} value={s}>
@@ -352,23 +385,49 @@ export function ApplicationFormModal({
           {initial ? <Timeline app={draft} onAddNote={logNote} /> : null}
         </div>
 
-        <div className="mt-5 flex items-center justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-md border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+        {confirmingDiscard ? (
+          <div
+            role="alert"
+            className="mt-5 flex flex-wrap items-center justify-end gap-2 rounded-lg border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950 px-3 py-2.5"
           >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={save}
-            disabled={!canSave}
-            className="rounded-md bg-indigo-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {initial ? 'Save changes' : 'Add application'}
-          </button>
-        </div>
+            <p className="mr-auto text-xs text-amber-800 dark:text-amber-200">
+              <span className="font-semibold">Discard changes?</span> Your edits to this application haven’t been saved.
+            </p>
+            <button
+              ref={keepEditingRef}
+              type="button"
+              onClick={() => setConfirmingDiscard(false)}
+              className="rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+            >
+              Keep editing
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-md bg-rose-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-rose-700"
+            >
+              Discard
+            </button>
+          </div>
+        ) : (
+          <div className="mt-5 flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={requestClose}
+              className="rounded-md border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={save}
+              disabled={!canSave}
+              className="rounded-md bg-indigo-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {initial ? 'Save changes' : 'Add application'}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   )

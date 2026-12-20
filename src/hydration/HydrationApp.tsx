@@ -6,6 +6,7 @@ import { ToolMenu } from '../home/ToolMenu'
 import { BRAND } from '../home/config'
 import { toast } from '../lib/toast'
 import { downloadBlob } from '../lib/helpers'
+import { useNow } from '../lib/useToday'
 import { Field, IconButton, TextInput } from '../components/ui/inputs'
 import {
   ACTIVITY_OPTIONS,
@@ -25,6 +26,7 @@ import {
   loadUserGoal,
   newEntry,
   progressFor,
+  sameDay,
   saveEntries,
   saveTarget,
   saveUserGoal,
@@ -293,7 +295,6 @@ interface BackfillDialogProps {
   onClose: () => void
   initialAmountMl: number
   initialBeverage: string
-  now: Date
   onSave: (amountMl: number, beverage: string, when: Date) => void
 }
 
@@ -308,7 +309,7 @@ const BACKFILL_OFFSETS: { value: string; label: string; make: (now: Date) => Dat
   },
 ]
 
-function BackfillDialog({ open, onClose, initialAmountMl, initialBeverage, now, onSave }: BackfillDialogProps) {
+function BackfillDialog({ open, onClose, initialAmountMl, initialBeverage, onSave }: BackfillDialogProps) {
   const [amount, setAmount] = useState(String(initialAmountMl))
   const [beverage, setBeverage] = useState(initialBeverage)
   const [offset, setOffset] = useState(BACKFILL_OFFSETS[0])
@@ -317,10 +318,11 @@ function BackfillDialog({ open, onClose, initialAmountMl, initialBeverage, now, 
     setError(null)
     onClose()
   }
-  const save = (base: Date) => {
+  const save = () => {
     const parsed = Number(amount)
     if (Number.isInteger(parsed) && parsed >= AMOUNT_MIN_ML && parsed <= AMOUNT_MAX_ML) {
-      onSave(parsed, beverage, offset.make(base))
+      // Offsets are relative to the moment Save is pressed, not when the dialog rendered.
+      onSave(parsed, beverage, offset.make(new Date()))
       close()
     } else {
       setError(`Enter a value between 1 and ${AMOUNT_MAX_ML} ml`)
@@ -335,7 +337,7 @@ function BackfillDialog({ open, onClose, initialAmountMl, initialBeverage, now, 
       footer={
         <button
           type="button"
-          onClick={() => save(now)}
+          onClick={save}
           className="inline-flex items-center justify-center rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-indigo-700"
         >
           Save
@@ -762,11 +764,7 @@ function InsightsDialog({ open, onClose, entries, target, now }: InsightsDialogP
   )
 }
 
-interface HydrationAppProps {
-  now?: () => Date
-}
-
-export function HydrationApp({ now = () => new Date() }: HydrationAppProps = {}) {
+export function HydrationApp() {
   const [entries, setEntries] = useState<IntakeEntry[]>(() => loadEntries())
   const [target, setTarget] = useState<PersistedTarget>(() => loadTarget())
   const [storedGoal, setStoredGoal] = useState<{ weightKg: number; age: number; activityLevel: ActivityLevel } | null>(
@@ -782,7 +780,12 @@ export function HydrationApp({ now = () => new Date() }: HydrationAppProps = {})
   const [insightsOpen, setInsightsOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
 
-  const currentNow = now()
+  // "Now" for rendering: ticks every 30s and on tab focus, and never lags behind
+  // the last drink logged, so Today always includes what was just tapped.
+  const tickNow = useNow()
+  const [lastActionAt, setLastActionAt] = useState(0)
+  const nowMs = Math.max(tickNow, lastActionAt)
+  const currentNow = useMemo(() => new Date(nowMs), [nowMs])
   const progress = useMemo(
     () => progressFor(entries, target.targetMl, currentNow),
     [entries, target.targetMl, currentNow],
@@ -807,9 +810,10 @@ export function HydrationApp({ now = () => new Date() }: HydrationAppProps = {})
     saveEntries(next)
   }
 
-  const log = (entry: IntakeEntry, message?: string) => {
+  const log = (entry: IntakeEntry, message?: string, description?: string) => {
     persist([...entries, entry])
-    if (message) toast.success(message, { key: 'hydrate' })
+    setLastActionAt(Date.now())
+    if (message) toast.success(message, { key: 'hydrate', description })
   }
 
   const updateEntry = (id: string, amountMl: number, beverageId: string) => {
@@ -828,12 +832,12 @@ export function HydrationApp({ now = () => new Date() }: HydrationAppProps = {})
     toast.success('Entry deleted')
   }
 
-  const quickLog = (amountMl: number) => {
-    log(
-      newEntry(amountMl, beverage, currentNow),
-      `${formatVolume(amountMl, target.unit)} logged`,
-    )
+  /** Log a drink at the moment of the tap (not the time of the last render). */
+  const logNow = (amountMl: number, beverageId: string) => {
+    log(newEntry(amountMl, beverageId, new Date()), `${formatVolume(amountMl, target.unit)} logged`)
   }
+
+  const quickLog = (amountMl: number) => logNow(amountMl, beverage)
 
   const editingEntry = editingId ? entries.find((entry) => entry.id === editingId) ?? null : null
 
@@ -1042,70 +1046,80 @@ export function HydrationApp({ now = () => new Date() }: HydrationAppProps = {})
         </Card>
       </main>
 
-      <GoalDialog
-        open={goalOpen}
-        onClose={() => setGoalOpen(false)}
-        target={target}
-        onSave={(next) => {
-          setTarget(next)
-          saveTarget(next)
-          toast.success('Daily goal updated')
-        }}
-      />
-      <AmountDialog
-        open={amountOpen}
-        onClose={() => setAmountOpen(false)}
-        title="Custom amount"
-        initialAmountMl={quickMl}
-        initialBeverage={beverage}
-        withBeverage
-        onSave={(amountMl, beverageId) =>
-          log(
-            newEntry(amountMl, beverageId, currentNow),
-            `${formatVolume(amountMl, target.unit)} logged`,
-          )
-        }
-      />
-      <BackfillDialog
-        open={backfillOpen}
-        onClose={() => setBackfillOpen(false)}
-        initialAmountMl={quickMl}
-        initialBeverage={beverage}
-        now={currentNow}
-        onSave={(amountMl, beverageId) =>
-          log(newEntry(amountMl, beverageId, currentNow), `Backfilled ${formatVolume(amountMl, target.unit)}`)
-        }
-      />
-      <AmountDialog
-        open={editingEntry !== null}
-        onClose={() => setEditingId(null)}
-        title="Edit entry"
-        initialAmountMl={editingEntry?.amountMl ?? quickMl}
-        initialBeverage={editingEntry?.beverage ?? beverage}
-        withBeverage
-        onSave={(amountMl, beverageId) => {
-          if (editingId) updateEntry(editingId, amountMl, beverageId)
-        }}
-      />
-      <CalculatorDialog
-        open={calculatorOpen}
-        onClose={() => setCalculatorOpen(false)}
-        initialGoal={storedGoal}
-        onApply={(recommendedMl, goal) => {
-          setTarget({ ...target, targetMl: recommendedMl })
-          saveTarget({ ...target, targetMl: recommendedMl })
-          setStoredGoal(goal)
-          saveUserGoal(goal)
-          toast.success('Goal applied')
-        }}
-      />
-      <InsightsDialog
-        open={insightsOpen}
-        onClose={() => setInsightsOpen(false)}
-        entries={entries}
-        target={target}
-        now={currentNow}
-      />
+      {/* Dialogs mount only while open, so their fields start from the current values each time. */}
+      {goalOpen ? (
+        <GoalDialog
+          open
+          onClose={() => setGoalOpen(false)}
+          target={target}
+          onSave={(next) => {
+            setTarget(next)
+            saveTarget(next)
+            toast.success('Daily goal updated')
+          }}
+        />
+      ) : null}
+      {amountOpen ? (
+        <AmountDialog
+          open
+          onClose={() => setAmountOpen(false)}
+          title="Custom amount"
+          initialAmountMl={quickMl}
+          initialBeverage={beverage}
+          withBeverage
+          onSave={logNow}
+        />
+      ) : null}
+      {backfillOpen ? (
+        <BackfillDialog
+          open
+          onClose={() => setBackfillOpen(false)}
+          initialAmountMl={quickMl}
+          initialBeverage={beverage}
+          onSave={(amountMl, beverageId, when) =>
+            log(
+              newEntry(amountMl, beverageId, when),
+              `Backfilled ${formatVolume(amountMl, target.unit)}`,
+              `Logged ${sameDay(when, new Date()) ? 'today' : 'yesterday'} at ${formatTime(when.toISOString())}.`,
+            )
+          }
+        />
+      ) : null}
+      {editingEntry ? (
+        <AmountDialog
+          key={editingEntry.id}
+          open
+          onClose={() => setEditingId(null)}
+          title="Edit entry"
+          initialAmountMl={editingEntry.amountMl}
+          initialBeverage={editingEntry.beverage}
+          withBeverage
+          onSave={(amountMl, beverageId) => updateEntry(editingEntry.id, amountMl, beverageId)}
+        />
+      ) : null}
+      {calculatorOpen ? (
+        <CalculatorDialog
+          open
+          onClose={() => setCalculatorOpen(false)}
+          initialGoal={storedGoal}
+          onApply={(recommendedMl, goal) => {
+            setTarget({ ...target, targetMl: recommendedMl })
+            saveTarget({ ...target, targetMl: recommendedMl })
+            setStoredGoal(goal)
+            saveUserGoal(goal)
+            toast.success('Goal applied')
+          }}
+        />
+      ) : null}
+      {insightsOpen ? (
+        <InsightsDialog
+          open
+          onClose={() => setInsightsOpen(false)}
+          entries={entries}
+          target={target}
+          now={currentNow}
+        />
+      ) : null}
     </div>
   )
 }

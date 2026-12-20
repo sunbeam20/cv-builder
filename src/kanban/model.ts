@@ -67,8 +67,10 @@ export function removeCardFromColumns(columns: Column[], cardId: string): void {
 }
 
 /**
- * Move a card to a column at a position. `index` defaults to the end; pass the
- * index to insert before. Mutates the given `columns` array in place.
+ * Move a card to a column at a position. `index` counts the target column's
+ * cards without the moved one and defaults to the end; within one column this
+ * is a reorder. Mutates the given `columns` array in place (and leaves it
+ * untouched when the card is already there).
  */
 export function moveCard(
   columns: Column[],
@@ -78,9 +80,31 @@ export function moveCard(
 ): void {
   const target = columns.find((column) => column.id === toColumnId)
   if (!target) return
+  const current = target.cardIds.indexOf(cardId)
+  const at = Math.max(0, Math.min(index, target.cardIds.length - (current === -1 ? 0 : 1)))
+  if (current === at) return
   removeCardFromColumns(columns, cardId)
-  const at = Math.max(0, Math.min(index, target.cardIds.length))
   target.cardIds.splice(at, 0, cardId)
+}
+
+/**
+ * Where a dragged card should land. Dropped on another card it takes that
+ * card's place (in its own column that is a reorder; in another column it goes
+ * just before it). Dropped on a column's free space it goes to the end.
+ * Returns null when nothing should move.
+ */
+export function resolveDrop(
+  columns: Column[],
+  activeId: string,
+  overId: string,
+): { columnId: string; index: number } | null {
+  if (activeId === overId) return null
+  const column = columns.find((item) => item.id === overId)
+  if (column) return { columnId: column.id, index: column.cardIds.filter((id) => id !== activeId).length }
+  const columnId = findColumnId(columns, overId)
+  const target = columns.find((item) => item.id === columnId)
+  if (!target) return null
+  return { columnId: target.id, index: target.cardIds.indexOf(overId) }
 }
 
 export const countCards = (board: Board): number => Object.keys(board.cards).length

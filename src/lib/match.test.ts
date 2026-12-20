@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { extractKeywords, matchResumeToJob, resumePlainText, tokenize } from './match'
+import { extractKeywords, hasKeyword, matchResumeToJob, matchTextToJob, resumeAtsText, resumePlainText, tokenize, wordSet } from './match'
+import { analyzeAts } from './ats'
 import { emptyResume } from './helpers'
 import { sampleResume } from './sampleData'
 import type { Resume } from '../types'
@@ -96,5 +97,58 @@ describe('matchResumeToJob', () => {
     expect(report.missing.length).toBe(0)
     expect(report.score).toBe(100)
     expect(report.score).toBe(Math.round((targeted.filter((k) => resumePlainText(resume).toLowerCase().includes(k)).length / targeted.length) * 100))
+  })
+})
+describe('whole-word keyword matching', () => {
+  it('does not count a keyword found inside a longer word', () => {
+    const report = matchTextToJob('Built email templates in JavaScript and HTML a while ago.', '', [
+      'java',
+      'go',
+      'ai',
+      'ml',
+      'ui',
+      'javascript',
+    ])
+    expect(report.matched).toEqual(['javascript'])
+    expect(report.missing).toEqual(['java', 'go', 'ai', 'ml', 'ui'])
+  })
+
+  it('treats plurals and hyphenated parts as the same word', () => {
+    const words = wordSet('Designed REST APIs with front-end teams; mentored engineers.')
+    expect(hasKeyword(words, 'api')).toBe(true)
+    expect(hasKeyword(words, 'apis')).toBe(true)
+    expect(hasKeyword(words, 'front-end')).toBe(true)
+    expect(hasKeyword(words, 'frontend')).toBe(false)
+    expect(hasKeyword(words, 'engineer')).toBe(true)
+    expect(hasKeyword(words, 'end')).toBe(true)
+  })
+
+  it('still finds punctuated terms like c++ and node.js', () => {
+    const report = matchTextToJob('Services in C++ and Node.js.', '', ['c++', 'node.js', 'c#'])
+    expect(report.matched).toEqual(['c++', 'node.js'])
+  })
+})
+
+describe('resumeAtsText', () => {
+  it('lays the CV out like the document: name first, headings, bullets', () => {
+    const resume = sampleResume()
+    const lines = resumeAtsText(resume).split('\n')
+    expect(lines[0]).toBe(resume.profile.fullName)
+    expect(lines).toContain('Experience')
+    expect(lines).toContain('Education')
+    expect(lines).toContain('Skills')
+    expect(lines.filter((line) => line.startsWith('- ')).length).toBeGreaterThan(3)
+  })
+
+  it('leaves out hidden sections', () => {
+    const resume = { ...sampleResume(), hiddenSections: ['skills' as const] }
+    expect(resumeAtsText(resume).split('\n')).not.toContain('Skills')
+  })
+
+  it('scores the sample CV as well as pasting the same CV would', () => {
+    const resume = sampleResume()
+    const laidOut = analyzeAts(resumeAtsText(resume)).score
+    expect(laidOut).toBeGreaterThan(analyzeAts(resumePlainText(resume)).score)
+    expect(laidOut).toBeGreaterThanOrEqual(85)
   })
 })

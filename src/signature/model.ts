@@ -44,6 +44,73 @@ export const emptySignature = (): SignatureInput => ({
   socials: [{ id: uid(), label: 'LinkedIn', url: 'https://linkedin.com/in/janedoe' }],
 })
 
+export const STORAGE_KEY = 'email-signature-v1'
+
+/** The photo shows at up to 64px; 2x covers high-density screens. */
+export const PHOTO_EDGE = 128
+/** A downscaled photo is a few KB; anything near this is not worth storing. */
+export const MAX_PHOTO_LENGTH = 60_000
+
+const isLayout = (value: unknown): value is SignatureLayout => LAYOUTS.some((layout) => layout.id === value)
+
+const str = (value: unknown, fallback: string): string => (typeof value === 'string' ? value : fallback)
+
+/** Read the saved signature, falling back to the defaults for anything missing or malformed. */
+export function loadSignature(): SignatureInput {
+  const defaults = emptySignature()
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (!raw) return defaults
+    const saved = JSON.parse(raw) as Partial<Record<keyof SignatureInput, unknown>>
+    if (!saved || typeof saved !== 'object') return defaults
+    const socials = Array.isArray(saved.socials)
+      ? saved.socials
+          .filter((social): social is Partial<Social> => Boolean(social) && typeof social === 'object')
+          .map((social) => ({ id: str(social.id, '') || uid(), label: str(social.label, ''), url: str(social.url, '') }))
+      : defaults.socials
+    return {
+      name: str(saved.name, defaults.name),
+      role: str(saved.role, defaults.role),
+      company: str(saved.company, defaults.company),
+      email: str(saved.email, defaults.email),
+      phone: str(saved.phone, defaults.phone),
+      website: str(saved.website, defaults.website),
+      location: str(saved.location, defaults.location),
+      accent: str(saved.accent, defaults.accent),
+      photo: str(saved.photo, ''),
+      layout: isLayout(saved.layout) ? saved.layout : defaults.layout,
+      socials,
+    }
+  } catch {
+    return defaults
+  }
+}
+
+/** Returns false when the browser refuses the write (storage full or blocked). */
+export function saveSignature(input: SignatureInput): boolean {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(input))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Turn what someone typed into a link target. Bare domains (`janedoe.dev`) get
+ * `https://` so mail clients don't treat them as relative paths; `mailto:` and
+ * `tel:` stay as typed. Other schemes (`javascript:`, `data:`) give `''`: not linked.
+ */
+export function linkHref(value: string): string {
+  const url = value.trim()
+  if (!url) return ''
+  if (/^(https?:\/\/|mailto:|tel:)/i.test(url)) return url
+  if (url.startsWith('//')) return `https:${url}`
+  // `host:port` is a bare domain, `scheme:anything` is not
+  if (/^[a-z][a-z0-9+.-]*:/i.test(url) && !/^[^:/]+:\d/.test(url)) return ''
+  return `https://${url.replace(/^\/+/, '')}`
+}
+
 const escape = (value: string): string =>
   value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
@@ -56,17 +123,21 @@ const contactLinks = (input: SignatureInput, color: string): string[] => {
   const links: string[] = []
   if (input.email.trim()) links.push(`<a href="mailto:${escape(input.email)}" style="color:${color};text-decoration:none;">${escape(input.email)}</a>`)
   if (input.phone.trim()) links.push(`<a href="tel:${escape(input.phone.replace(/\s+/g, ''))}" style="color:${color};text-decoration:none;">${escape(input.phone)}</a>`)
-  if (input.website.trim()) links.push(`<a href="${escape(input.website)}" style="color:${color};text-decoration:none;">${escape(input.website.replace(/^https?:\/\//, ''))}</a>`)
+  if (input.website.trim()) {
+    const href = linkHref(input.website)
+    const label = escape(input.website.trim().replace(/^https?:\/\//, ''))
+    links.push(href ? `<a href="${escape(href)}" style="color:${color};text-decoration:none;">${label}</a>` : `<span>${label}</span>`)
+  }
   if (input.location.trim()) links.push(`<span style="color:#64748b;">${escape(input.location)}</span>`)
   return links
 }
 
 const socialLinks = (input: SignatureInput, color: string): string =>
   input.socials
-    .filter((social) => social.url.trim() && social.label.trim())
+    .filter((social) => linkHref(social.url) && social.label.trim())
     .map(
       (social) =>
-        `<a href="${escape(social.url)}" style="color:${color};text-decoration:none;font-size:12px;">${escape(social.label)}</a>`,
+        `<a href="${escape(linkHref(social.url))}" style="color:${color};text-decoration:none;font-size:12px;">${escape(social.label)}</a>`,
     )
     .join(' &nbsp;·&nbsp; ')
 
@@ -150,11 +221,12 @@ export function signatureVCard(input: SignatureInput): string {
   if (input.role.trim()) lines.push(`TITLE:${esc(input.role)}`)
   if (input.email.trim()) lines.push(`EMAIL;TYPE=WORK:${esc(input.email)}`)
   if (input.phone.trim()) lines.push(`TEL;TYPE=WORK:${esc(input.phone)}`)
-  if (input.website.trim()) lines.push(`URL:${esc(input.website)}`)
+  if (linkHref(input.website)) lines.push(`URL:${esc(linkHref(input.website))}`)
   if (input.location.trim()) lines.push(`ADR;TYPE=WORK:;;${esc(input.location)};;;;`)
   input.socials
-    .filter((social) => social.url.trim())
-    .forEach((social) => lines.push(`URL:${esc(social.url)}`))
+    .map((social) => linkHref(social.url))
+    .filter(Boolean)
+    .forEach((url) => lines.push(`URL:${esc(url)}`))
   lines.push('END:VCARD')
   return `${lines.join('\r\n')}\r\n`
 }

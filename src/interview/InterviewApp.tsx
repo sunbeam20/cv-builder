@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Check, Copy, MessagesSquare, Play, RefreshCw, Trash2 } from 'lucide-react'
 import { ToolHeader } from '../components/ui/ToolHeader'
-import { toast } from '../lib/toast'
+import { toast, useToastStore } from '../lib/toast'
 import { useInterviewStore } from './store'
 import {
   CATEGORY_LABELS,
@@ -12,6 +12,7 @@ import {
   emptyAnswer,
   feedbackFor,
   filterQuestions,
+  hasUnsavedWork,
   randomQuestion,
   type QuestionCategory,
   type RolePack,
@@ -29,6 +30,9 @@ export function InterviewApp() {
   const addAnswer = useInterviewStore((s) => s.addAnswer)
   const updateAnswer = useInterviewStore((s) => s.updateAnswer)
   const removeAnswer = useInterviewStore((s) => s.removeAnswer)
+  const restoreAnswer = useInterviewStore((s) => s.restoreAnswer)
+  const editing = useInterviewStore((s) => s.draft)
+  const setEditing = useInterviewStore((s) => s.setDraft)
   const markPracticed = useInterviewStore((s) => s.markPracticed)
   const notes = useInterviewStore((s) => s.notes)
   const setNote = useInterviewStore((s) => s.setNote)
@@ -39,7 +43,6 @@ export function InterviewApp() {
   const [remaining, setRemaining] = useState(PRACTICE_SECONDS)
   const [running, setRunning] = useState(false)
   const [showHints, setShowHints] = useState(false)
-  const [editing, setEditing] = useState<StarAnswer | null>(null)
 
   useEffect(() => {
     if (!running) return
@@ -67,13 +70,87 @@ export function InterviewApp() {
     [answers],
   )
 
-  const nextQuestion = () => {
-    setPrompt(randomQuestion(prompt).text)
+  const resetTimer = () => {
     setRemaining(PRACTICE_SECONDS)
     setRunning(false)
   }
 
-  const startAnswer = (question: string) => setEditing(emptyAnswer(question))
+  const nextQuestion = () => {
+    setPrompt(randomQuestion(prompt, pack).text)
+    resetTimer()
+  }
+
+  const toggleTimer = () => {
+    if (running) {
+      setRunning(false)
+      return
+    }
+    if (remaining <= 0) setRemaining(PRACTICE_SECONDS)
+    setRunning(true)
+  }
+
+  const changePack = (next: RolePack | 'all') => {
+    setPack(next)
+    if (!filterQuestions('all', next).some((question) => question.text === prompt)) {
+      setPrompt(randomQuestion(prompt, next).text)
+      resetTimer()
+    }
+  }
+
+  const savedVersion = (draft: StarAnswer | null) =>
+    draft ? answers.find((answer) => answer.id === draft.id) : undefined
+
+  /** Swap in another answer, asking first if that would throw away unsaved writing. */
+  const openDraft = (next: StarAnswer) => {
+    if (!hasUnsavedWork(editing, savedVersion(editing))) {
+      setEditing(next)
+      return
+    }
+    toast.confirm({
+      message: 'Replace your unsaved answer?',
+      description: `Your draft for “${editing?.question || 'this question'}” will be lost.`,
+      confirmLabel: 'Replace',
+      tone: 'error',
+      key: 'interview-replace-draft',
+      onConfirm: () => setEditing(next),
+    })
+  }
+
+  const startAnswer = (question: string) => {
+    // Already drafting a new answer to this question: keep it.
+    if (editing && editing.question === question && !savedVersion(editing)) return
+    openDraft(emptyAnswer(question))
+  }
+
+  const editAnswer = (answer: StarAnswer) => {
+    if (editing?.id === answer.id) return
+    openDraft(answer)
+  }
+
+  const cancelDraft = () => {
+    const discarded = editing
+    setEditing(null)
+    if (!discarded || !hasUnsavedWork(discarded, savedVersion(discarded))) return
+    useToastStore.getState().push({
+      message: 'Draft discarded',
+      description: 'You can undo this for a few seconds.',
+      variant: 'info',
+      duration: 6000,
+      actions: [{ label: 'Undo', primary: true, onClick: () => setEditing(discarded) }],
+    })
+  }
+
+  const deleteAnswer = (answer: StarAnswer) => {
+    const index = answers.findIndex((item) => item.id === answer.id)
+    removeAnswer(answer.id)
+    useToastStore.getState().push({
+      message: 'Answer deleted',
+      description: 'You can undo this for a few seconds.',
+      variant: 'info',
+      duration: 6000,
+      actions: [{ label: 'Undo', primary: true, onClick: () => restoreAnswer(answer, index) }],
+    })
+  }
 
   const saveAnswer = () => {
     if (!editing) return
@@ -113,10 +190,10 @@ export function InterviewApp() {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setRunning((value) => !value)}
+              onClick={toggleTimer}
               className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-500"
             >
-              <Play size={14} /> {running ? 'Pause' : 'Start timer'}
+              <Play size={14} /> {running ? 'Pause' : remaining <= 0 ? 'Restart timer' : 'Start timer'}
             </button>
             <button
               type="button"
@@ -162,7 +239,7 @@ export function InterviewApp() {
                   aria-label="Role pack"
                   className="rounded-md border border-slate-200 dark:border-slate-700 px-2 py-1 text-xs text-slate-600 dark:text-slate-300"
                   value={pack}
-                  onChange={(e) => setPack(e.target.value as RolePack | 'all')}
+                  onChange={(e) => changePack(e.target.value as RolePack | 'all')}
                 >
                   <option value="all">All roles</option>
                   {ROLE_PACKS.map((role) => (
@@ -262,7 +339,7 @@ export function InterviewApp() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setEditing(null)}
+                    onClick={cancelDraft}
                     className="rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
                   >
                     Cancel
@@ -313,7 +390,7 @@ export function InterviewApp() {
                   <button
                     type="button"
                     aria-label="Edit answer"
-                    onClick={() => setEditing(answer)}
+                    onClick={() => editAnswer(answer)}
                     className="text-slate-400 dark:text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400"
                   >
                     <RefreshCw size={14} />
@@ -321,7 +398,7 @@ export function InterviewApp() {
                   <button
                     type="button"
                     aria-label="Delete answer"
-                    onClick={() => removeAnswer(answer.id)}
+                    onClick={() => deleteAnswer(answer)}
                     className="text-slate-400 dark:text-slate-500 hover:text-red-500"
                   >
                     <Trash2 size={14} />

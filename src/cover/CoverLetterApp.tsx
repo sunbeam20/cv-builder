@@ -1,19 +1,28 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { CSSProperties } from 'react'
 import { Copy, Mail, Plus, Printer, Trash2, FileDown } from 'lucide-react'
 import { ToolHeader } from '../components/ui/ToolHeader'
-import { toast } from '../lib/toast'
+import { toast, useToastStore } from '../lib/toast'
 import { downloadBlob, slug } from '../lib/helpers'
+import { useResumeStore } from '../store/resumeStore'
 import { useCoverStore } from './store'
 import {
   SAMPLE_BODY,
   TONE_SNIPPETS,
+  letterIsBlank,
   letterTitle,
   letterWordCount,
+  prefillSender,
   renderLetter,
+  senderFromProfile,
+  senderHasContent,
   sortLetters,
   type CoverLetter,
 } from './model'
 import { AiButton } from '../components/ui/AiButton'
+
+/** Text the snippet buttons insert: swapping one for another loses nothing typed. */
+const STOCK_TEXT = new Set([...TONE_SNIPPETS.map((tone) => tone.opening), SAMPLE_BODY])
 
 const inputClass =
   'w-full rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-2 text-sm text-slate-700 dark:text-slate-200 outline-none focus:border-indigo-500'
@@ -23,6 +32,7 @@ export function CoverLetterApp() {
   const addLetter = useCoverStore((s) => s.addLetter)
   const updateLetter = useCoverStore((s) => s.updateLetter)
   const removeLetter = useCoverStore((s) => s.removeLetter)
+  const profile = useResumeStore((s) => s.resume.profile)
 
   const sorted = useMemo(() => sortLetters(letters), [letters])
   const [activeId, setActiveId] = useState<string | null>(() => letters[0]?.id ?? null)
@@ -31,6 +41,52 @@ export function CoverLetterApp() {
 
   const patch = (updater: Partial<CoverLetter>) => {
     if (activeId) updateLetter(activeId, updater)
+  }
+
+  // The starter letter exists before we know who is writing it: sign it from the
+  // last letter or the CV Builder profile once, unless something was typed in it.
+  const starterChecked = useRef(false)
+  useEffect(() => {
+    if (starterChecked.current) return
+    const { letters: current, sender } = useCoverStore.getState()
+    const starter = current.find((letter) => letter.id === activeId)
+    if (!starter || !letterIsBlank(starter)) {
+      starterChecked.current = true
+      return
+    }
+    const next = prefillSender(current, sender, senderFromProfile(profile))
+    // Nothing to sign with yet; the CV may still be syncing in.
+    if (!senderHasContent(next)) return
+    starterChecked.current = true
+    updateLetter(starter.id, { sender: next })
+  }, [activeId, profile, updateLetter])
+
+  const newLetter = () => setActiveId(addLetter(senderFromProfile(profile)))
+
+  /** Fill a field from a snippet; typed text it replaces gets an Undo. */
+  const insertSnippet = (key: 'opening' | 'body', text: string, label: string) => {
+    if (!active) return
+    const { id } = active
+    const previous = active[key]
+    updateLetter(id, { [key]: text })
+    if (!previous.trim() || previous === text || STOCK_TEXT.has(previous)) return
+    const toastId = useToastStore.getState().push({
+      message: `${label} replaced`,
+      description: 'Undo to get your own text back.',
+      variant: 'info',
+      duration: 6000,
+      key: 'cover-snippet',
+      actions: [
+        {
+          label: 'Undo',
+          primary: true,
+          onClick: () => {
+            updateLetter(id, { [key]: previous })
+            toast.dismiss(toastId)
+          },
+        },
+      ],
+    })
   }
 
   const copy = async () => {
@@ -56,14 +112,17 @@ export function CoverLetterApp() {
   )
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-800">
-      <ToolHeader icon={Mail} title="Cover Letter Builder" subtitle="Write a tailored cover letter with reusable snippets." />
+    // Print shows the letter alone: everything else is no-print.
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-800 print:min-h-0 print:bg-white">
+      <div className="no-print contents">
+        <ToolHeader icon={Mail} title="Cover Letter Builder" subtitle="Write a tailored cover letter with reusable snippets." />
+      </div>
 
-      <main className="mx-auto grid max-w-5xl grid-cols-1 gap-4 px-4 py-6 md:grid-cols-[15rem_1fr]">
-        <aside className="flex flex-col gap-2">
+      <main className="mx-auto grid max-w-5xl grid-cols-1 gap-4 px-4 py-6 md:grid-cols-[15rem_1fr] print:block print:max-w-none print:p-0">
+        <aside className="no-print flex flex-col gap-2">
           <button
             type="button"
-            onClick={() => setActiveId(addLetter())}
+            onClick={newLetter}
             className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-500"
           >
             <Plus size={15} /> New letter
@@ -88,7 +147,7 @@ export function CoverLetterApp() {
         <section className="flex flex-col gap-4">
           {active ? (
             <>
-              <div className="grid gap-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 shadow-sm sm:grid-cols-2">
+              <div className="no-print grid gap-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 shadow-sm sm:grid-cols-2">
                 {field('Job title', 'jobTitle', 'Product Designer')}
                 {field('Company', 'company', 'Acme Inc.')}
                 {field('Hiring manager', 'hiringManager', 'Alex Doe')}
@@ -158,7 +217,7 @@ export function CoverLetterApp() {
                     <button
                       key={tone.id}
                       type="button"
-                      onClick={() => patch({ opening: tone.opening })}
+                      onClick={() => insertSnippet('opening', tone.opening, 'Opening')}
                       className="rounded-full border border-slate-200 dark:border-slate-700 px-2.5 py-1 text-xs font-medium text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800"
                     >
                       {tone.label}
@@ -166,7 +225,7 @@ export function CoverLetterApp() {
                   ))}
                   <button
                     type="button"
-                    onClick={() => patch({ body: SAMPLE_BODY })}
+                    onClick={() => insertSnippet('body', SAMPLE_BODY, 'Body')}
                     className="rounded-full border border-slate-200 dark:border-slate-700 px-2.5 py-1 text-xs font-medium text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800"
                   >
                     Sample body
@@ -230,8 +289,8 @@ export function CoverLetterApp() {
                 </label>
               </div>
 
-              <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-sm">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 px-4 py-2">
+              <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-sm print:rounded-none print:border-0 print:bg-white print:shadow-none">
+                <div className="no-print flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 px-4 py-2">
                   <span className="text-xs font-medium text-slate-400 dark:text-slate-500">
                     Preview · {letterWordCount(active)} words
                   </span>
@@ -296,11 +355,19 @@ export function CoverLetterApp() {
                     </button>
                   </div>
                 </div>
-                <pre className="whitespace-pre-wrap p-4 font-sans text-sm leading-relaxed text-slate-700 dark:text-slate-200">{text}</pre>
+                {/* Printed with the letter's own margin (the print page itself has none). */}
+                <pre
+                  style={{ '--letter-margin': `${active.margin}pt` } as CSSProperties}
+                  className={`whitespace-pre-wrap p-4 text-sm leading-relaxed text-slate-700 dark:text-slate-200 print:box-decoration-clone print:p-(--letter-margin) print:text-black ${
+                    active.font === 'serif' ? 'font-serif' : 'font-sans'
+                  }`}
+                >
+                  {text}
+                </pre>
               </div>
             </>
           ) : (
-            <p className="grid place-items-center rounded-xl border border-dashed border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 p-8 text-center text-sm text-slate-400 dark:text-slate-500">
+            <p className="no-print grid place-items-center rounded-xl border border-dashed border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 p-8 text-center text-sm text-slate-400 dark:text-slate-500">
               Create a letter to get started.
             </p>
           )}

@@ -108,9 +108,23 @@ export const composeStar = (answer: StarAnswer): string =>
 export const answerFilled = (answer: StarAnswer): boolean =>
   STAR_FIELDS.filter((field) => answer[field].trim()).length >= 2
 
-export const randomQuestion = (exclude = ''): Question => {
-  const pool = QUESTION_BANK.filter((question) => question.text !== exclude)
-  return pool[Math.floor(Math.random() * pool.length)] ?? QUESTION_BANK[0]!
+/** A random question from the role pack (general questions included), avoiding `exclude`. */
+export const randomQuestion = (exclude = '', pack: RolePack | 'all' = 'all'): Question => {
+  const inPack = filterQuestions('all', pack)
+  const pool = inPack.filter((question) => question.text !== exclude)
+  return pool[Math.floor(Math.random() * pool.length)] ?? inPack[0] ?? QUESTION_BANK[0]!
+}
+
+/**
+ * True when replacing `draft` would lose work: for a new answer, any STAR text;
+ * for an edit of a saved answer, anything that differs from `saved`.
+ */
+export const hasUnsavedWork = (draft: StarAnswer | null, saved?: StarAnswer): boolean => {
+  if (!draft) return false
+  if (saved) {
+    return draft.question !== saved.question || STAR_FIELDS.some((field) => draft[field] !== saved[field])
+  }
+  return STAR_FIELDS.some((field) => draft[field].trim() !== '')
 }
 
 export const filterQuestions = (

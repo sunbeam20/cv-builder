@@ -145,10 +145,33 @@ export function loadDesign(): BannerDesign {
   return { ...DEFAULT_DESIGN }
 }
 
-export function saveDesign(design: BannerDesign): void {
+/** Budget for a stored background image (data URL characters, ~450 KB of JPEG). */
+export const MAX_IMAGE_LENGTH = 600_000
+
+/** Longest edge a background image needs: the banner's own long side. */
+export const imageMaxEdge = (design: Pick<BannerDesign, 'width' | 'height'>): number =>
+  Math.max(design.width, design.height)
+
+/**
+ * - `saved`: everything was written.
+ * - `saved-without-image`: storage refused the image, so the rest was saved without it.
+ * - `failed`: nothing could be written (storage full or blocked).
+ */
+export type SaveResult = 'saved' | 'saved-without-image' | 'failed'
+
+const write = (design: BannerDesign): boolean => {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(design))
+    return true
   } catch {
-    // storage may be unavailable; editing still works
+    // quota exceeded, or storage unavailable (private mode, blocked cookies)
+    return false
   }
+}
+
+export function saveDesign(design: BannerDesign): SaveResult {
+  if (write(design)) return 'saved'
+  // Keep the text and colours safe even if the image doesn't fit.
+  if (design.imageUrl && write({ ...design, imageUrl: '' })) return 'saved-without-image'
+  return 'failed'
 }

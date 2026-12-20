@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { analyseProfile, emptyProfile, headlineLeft, parseSkills } from './model'
+import {
+  analyseProfile,
+  emptyProfile,
+  headlineLeft,
+  mergeCvIntoProfile,
+  parseSkills,
+  profileFromResume,
+} from './model'
+import { emptyResume } from '../lib/helpers'
+import { sampleResume } from '../lib/sampleData'
+import type { Resume } from '../types'
 
 describe('parseSkills', () => {
   it('splits commas and newlines', () => {
@@ -28,5 +38,37 @@ describe('analyseProfile', () => {
     expect(report.score).toBeGreaterThanOrEqual(80)
     expect(report.verbs).toContain('led')
     expect(report.quantified).toBeGreaterThanOrEqual(2)
+  })
+})
+
+describe('profileFromResume', () => {
+  it('takes the headline, summary and de-duplicated skills', () => {
+    const resume = sampleResume()
+    resume.skills.push({ id: 'x', category: 'Again', items: ['React', ' ', 'Figma'] })
+    const profile = profileFromResume(resume)
+    expect(profile.headline).toBe('Senior Frontend Engineer')
+    expect(profile.about).toBe(resume.profile.summary)
+    expect(parseSkills(profile.skills).filter((skill) => skill === 'React')).toHaveLength(1)
+    expect(parseSkills(profile.skills)).toContain('Figma')
+  })
+
+  it('is empty for an empty CV', () => {
+    expect(profileFromResume(emptyResume() as Resume)).toEqual(emptyProfile())
+  })
+})
+
+describe('mergeCvIntoProfile', () => {
+  const fromCv = { headline: 'From CV', about: '', skills: 'React' }
+
+  it('keeps fields the CV has nothing for', () => {
+    const { profile } = mergeCvIntoProfile({ headline: '', about: 'Mine', skills: '' }, fromCv)
+    expect(profile).toEqual({ headline: 'From CV', about: 'Mine', skills: 'React' })
+  })
+
+  it('lists only the typed fields that would change', () => {
+    expect(mergeCvIntoProfile(emptyProfile(), fromCv).overwrites).toEqual([])
+    expect(mergeCvIntoProfile({ headline: 'From CV', about: 'Mine', skills: 'Vue' }, fromCv).overwrites).toEqual([
+      'skills',
+    ])
   })
 })

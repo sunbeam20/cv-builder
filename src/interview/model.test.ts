@@ -6,6 +6,7 @@ import {
   emptyAnswer,
   feedbackFor,
   filterQuestions,
+  hasUnsavedWork,
   randomQuestion,
 } from './model'
 
@@ -66,5 +67,32 @@ describe('randomQuestion', () => {
   it('can exclude the current question', () => {
     const next = randomQuestion(QUESTION_BANK[0]!.text)
     expect(next.text).not.toBe(QUESTION_BANK[0]!.text)
+  })
+
+  it('only picks questions from the chosen role pack', () => {
+    const pool = filterQuestions('all', 'sales').map((question) => question.text)
+    for (let i = 0; i < 50; i += 1) {
+      expect(pool).toContain(randomQuestion(pool[0], 'sales').text)
+    }
+    expect(pool.some((text) => /sales pipeline/.test(text))).toBe(true)
+    expect(pool.some((text) => /URL shortener/.test(text))).toBe(false)
+  })
+})
+
+describe('hasUnsavedWork', () => {
+  it('is false for no draft or a new draft with no STAR text', () => {
+    expect(hasUnsavedWork(null)).toBe(false)
+    expect(hasUnsavedWork({ ...emptyAnswer('Q'), situation: '   ' })).toBe(false)
+  })
+
+  it('is true once a new draft has STAR text', () => {
+    expect(hasUnsavedWork({ ...emptyAnswer('Q'), result: 'Shipped it' })).toBe(true)
+  })
+
+  it('compares an edit with its saved version', () => {
+    const saved = { ...emptyAnswer('Q'), situation: 'Context' }
+    expect(hasUnsavedWork({ ...saved }, saved)).toBe(false)
+    expect(hasUnsavedWork({ ...saved, action: 'I did it' }, saved)).toBe(true)
+    expect(hasUnsavedWork({ ...saved, question: 'Q2' }, saved)).toBe(true)
   })
 })

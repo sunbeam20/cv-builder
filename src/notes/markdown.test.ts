@@ -28,6 +28,16 @@ describe('renderMarkdown', () => {
     expect(html).toContain('<del>old</del>')
   })
 
+  it('keeps code spans out of inline formatting and leaves no placeholder behind', () => {
+    const html = renderMarkdown('`**not bold**` then **bold** and `a_b_c` ~~gone~~ `<b>`')
+    expect(html).toContain('<code>**not bold**</code>')
+    expect(html).toContain('<strong>bold</strong>')
+    expect(html).toContain('<code>a_b_c</code>')
+    expect(html).toContain('<del>gone</del>')
+    expect(html).toContain('<code>&lt;b&gt;</code>')
+    expect(html).not.toContain('\uE000')
+  })
+
   it('renders unordered and ordered lists', () => {
     expect(renderMarkdown('- a\n- b')).toContain('<ul><li>a</li><li>b</li></ul>')
     expect(renderMarkdown('1. one\n2. two')).toContain('<ol><li>one</li><li>two</li></ol>')

@@ -1,3 +1,5 @@
+import type { Profile } from '../types'
+
 export interface Sender {
   name: string
   email: string
@@ -25,6 +27,47 @@ export interface CoverLetter {
 }
 
 export const emptySender = (): Sender => ({ name: '', email: '', phone: '', location: '', links: [] })
+
+export const senderHasContent = (sender: Sender | undefined): sender is Sender =>
+  Boolean(
+    sender &&
+      (sender.name.trim() ||
+        sender.email.trim() ||
+        sender.phone.trim() ||
+        sender.location.trim() ||
+        sender.links.some((link) => link.trim())),
+  )
+
+/** The CV Builder profile's contact details, as a letter's sender. */
+export const senderFromProfile = (profile: Profile): Sender => ({
+  name: profile.fullName.trim(),
+  email: profile.email.trim(),
+  phone: profile.phone.trim(),
+  location: profile.location.trim(),
+  links: [],
+})
+
+/**
+ * The sender for a new letter: whoever signed the last letter, else the CV
+ * Builder profile, else blank. Always a fresh copy.
+ */
+export function prefillSender(
+  letters: CoverLetter[],
+  lastSender?: Sender,
+  profileSender?: Sender,
+): Sender {
+  const fromLetters = senderHasContent(lastSender)
+    ? lastSender
+    : sortLetters(letters).find((letter) => senderHasContent(letter.sender))?.sender
+  const source = fromLetters ?? (senderHasContent(profileSender) ? profileSender : undefined)
+  return source ? { ...source, links: [...source.links] } : emptySender()
+}
+
+/** Nothing has been written in this letter yet (style and date may be set). */
+export const letterIsBlank = (letter: CoverLetter): boolean =>
+  ![letter.company, letter.jobTitle, letter.hiringManager, letter.opening, letter.body].some((value) =>
+    value.trim(),
+  ) && !senderHasContent(letter.sender)
 
 export const uid = (): string => Math.random().toString(36).slice(2, 11)
 

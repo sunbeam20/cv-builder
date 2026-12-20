@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   BANNER_SIZES,
   BANNER_THEMES,
@@ -9,6 +9,7 @@ import {
   findSize,
   findTheme,
   fontFamily,
+  imageMaxEdge,
   layout,
   loadDesign,
   saveDesign,
@@ -17,6 +18,10 @@ import {
 
 beforeEach(() => {
   localStorage.clear()
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
 })
 
 describe('banner presets', () => {
@@ -116,5 +121,38 @@ describe('loadDesign / saveDesign', () => {
   it('ignores corrupt stored data', () => {
     localStorage.setItem(STORAGE_KEY, '{not json')
     expect(loadDesign()).toEqual(DEFAULT_DESIGN)
+  })
+
+  it('reports a successful save', () => {
+    expect(saveDesign({ ...DEFAULT_DESIGN, title: 'Saved' })).toBe('saved')
+  })
+
+  it('saves everything but the image when storage rejects the image', () => {
+    const quota = () => new DOMException('Quota exceeded', 'QuotaExceededError')
+    const setItem = Storage.prototype.setItem
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
+      if (value.includes('data:image/')) throw quota()
+      setItem.call(this, key, value)
+    })
+    const result = saveDesign({ ...DEFAULT_DESIGN, title: 'Kept', bgType: 'image', imageUrl: 'data:image/jpeg;base64,AAAA' })
+    expect(result).toBe('saved-without-image')
+    const loaded = loadDesign()
+    expect(loaded.title).toBe('Kept')
+    expect(loaded.imageUrl).toBe('')
+  })
+
+  it('reports failure when storage refuses every write', () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Quota exceeded', 'QuotaExceededError')
+    })
+    expect(saveDesign({ ...DEFAULT_DESIGN, imageUrl: 'data:image/jpeg;base64,AAAA' })).toBe('failed')
+    expect(saveDesign(DEFAULT_DESIGN)).toBe('failed')
+  })
+})
+
+describe('imageMaxEdge', () => {
+  it('uses the long side of the banner', () => {
+    expect(imageMaxEdge({ width: 1584, height: 396 })).toBe(1584)
+    expect(imageMaxEdge({ width: 600, height: 1200 })).toBe(1200)
   })
 })

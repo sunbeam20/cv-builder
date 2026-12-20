@@ -252,13 +252,38 @@ export function PortfolioApp() {
       toast.error('No saved CV found', { description: 'Build or import one in the CV Builder first.' })
       return
     }
-    setData(resumeToPortfolio(storeResume))
-    toast.success('Imported from CV Builder')
+    // A CV has no photo, so keep the one uploaded here.
+    const load = () => {
+      setData((prev) => ({ ...resumeToPortfolio(storeResume), photo: prev.photo }))
+      toast.success('Imported from CV Builder')
+    }
+    if (!hasContent) {
+      load()
+      return
+    }
+    toast.confirm({
+      message: 'Replace this page with your CV?',
+      description: 'Your edits here are replaced by the CV Builder details. Your photo stays.',
+      confirmLabel: 'Import',
+      onConfirm: load,
+    })
   }
 
   const loadExample = () => {
-    setData(resumeToPortfolio(sampleResume()))
-    toast.success('Example portfolio loaded')
+    const load = () => {
+      setData(resumeToPortfolio(sampleResume()))
+      toast.success('Example portfolio loaded')
+    }
+    if (!hasContent && !data.photo) {
+      load()
+      return
+    }
+    toast.confirm({
+      message: 'Load the example page?',
+      description: 'This replaces your details and photo with sample content.',
+      confirmLabel: 'Load example',
+      onConfirm: load,
+    })
   }
 
   const clear = () => {

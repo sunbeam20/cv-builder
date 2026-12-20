@@ -12,7 +12,7 @@ export function RelatedTools({ tool }: { tool: ToolDefinition }) {
   if (related.length === 0) return null
 
   return (
-    <section aria-label="Related tools" className="border-t border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 py-10">
+    <section aria-label="Related tools" className="no-print border-t border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 py-10">
       <div className="mx-auto max-w-5xl px-4">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-sm font-bold text-slate-800 dark:text-slate-100">More tools you might like</h2>
