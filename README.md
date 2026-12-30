@@ -1,21 +1,20 @@
-# CV Builder
+# Tinker Tools
 
-The CV Builder is one tool inside **Tinker Tools**, a growing hub of free, browser-first tools
-served from a single static site. The landing page (`#/`) opens with a **free CV check** (drop a PDF, Word or text CV and get an
-ATS-style score and the top fixes in seconds), a **"What brings you here?"** picker that turns the
-catalogue into a short guided plan (with a bar inside each tool pointing to the next step), a
-**Welcome back** panel built from the visitor's own saved work, and today's **Daily Bullet**. It then
-groups every tool by **category** (Career, Personal brand, Health & life, Productivity, Finance) so it
-is easy to find what you need, and the topbar has a **tool search** (type-to-filter with keyboard navigation) plus a
-**Tools dropdown** that lists every tool by category. Live tools are reachable via a zero-dependency hash router: the CV Builder at `#/cv-builder`,
-the ATS Scanner at `#/ats-scanner`, the Banner Maker at `#/banner-maker`, the Portfolio Page at
-`#/portfolio`, the Hydration Tracker at `#/hydrate`, the Job Tracker at `#/job-tracker`, and every other
-live tool under its own `#/…` route (see the list below). Add a
-future tool by dropping an entry into `src/home/tools.ts` (with a unique `slug`) — routing, search
-and the categorized hub cards are all derived from that registry automatically. Add it to a guided
-path in `src/home/journeys.ts`, and list any storage key it saves under in `src/lib/backup.ts` (a test
-fails if you forget). Tools that are registered but not yet built show as "Coming soon" in their
-category, and links to retired tools land on the hub.
+29 free tools that run entirely in your browser, led by a CV builder with ATS-friendly PDF, DOCX and PNG export. No accounts, no uploads, no server.
+
+**[Open Tinker Tools](https://sunbeam20.github.io/cv-builder/)**
+
+![Tinker Tools home page with a free CV check](docs/screenshots/home.png)
+
+| CV Builder | ATS Scanner |
+|---|---|
+| ![CV Builder with a live A4 preview](docs/screenshots/cv-builder.png) | ![ATS Scanner scoring an example CV](docs/screenshots/ats-scanner.png) |
+
+- **Private by design:** your data stays in your browser's local storage; the optional AI features use an endpoint you choose
+- **For job seekers:** CV builder, ATS scanner, cover letters, job tracker, interview practice and offer comparison
+- **For every day:** invoices, bill splitting, habits, notes, a focus timer and more
+
+Built with React, TypeScript, Vite, Tailwind CSS and Zustand, tested with Vitest, and hosted on GitHub Pages.
 
 ## Tools
 
@@ -89,7 +88,11 @@ Retired: the Password Generator, Unit Converter, Text Diff, Lorem Ipsum Generato
 Icon Maker, Favicon Generator, JSON & CSV Studio and Date & Time Tools, plus the "Coming soon" design and
 PDF placeholders. Their old links open the hub.
 
-## Features
+### Adding a tool
+
+Add an entry with a unique `slug` to `src/home/tools.ts`: routing, search and the home page cards all come from that list. Add it to a guided path in `src/home/journeys.ts`, and list any storage key it saves under in `src/lib/backup.ts` (a test fails if you forget).
+
+## CV Builder features
 
 - Structured form editor (personal details, experience, education, skills, projects, certifications, languages)
 - **Résumé strength** meter highlighting what to add next
